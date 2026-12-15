@@ -9,6 +9,7 @@ import java.util.function.BooleanSupplier;
 import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 import javax.swing.UIManager;
 import lombok.Getter;
@@ -41,6 +42,8 @@ import uno.anahata.asi.swing.icons.LoadSessionIcon;
 import uno.anahata.asi.swing.icons.NewIcon;
 import uno.anahata.asi.swing.icons.NextIcon;
 import uno.anahata.asi.swing.icons.OkIcon;
+import uno.anahata.asi.swing.icons.FastForwardIcon;
+import uno.anahata.asi.swing.icons.RewindIcon;
 import uno.anahata.asi.swing.icons.PinnedIcon;
 import uno.anahata.asi.swing.icons.PrevIcon;
 import uno.anahata.asi.swing.icons.PulseIcon;
@@ -95,6 +98,19 @@ public class SwingAgiConfig extends AgiConfig {
      * If true, sound notifications will be played on status changes.
      */
     private boolean audioFeedbackEnabled = true;
+
+    /**
+     * Sets whether audio feedback is enabled for status transitions and fires a property change event.
+     *
+     * @param audioFeedbackEnabled true to enable audio feedback.
+     */
+    public void setAudioFeedbackEnabled(boolean audioFeedbackEnabled) {
+        boolean old = this.audioFeedbackEnabled;
+        if (old != audioFeedbackEnabled) {
+            this.audioFeedbackEnabled = audioFeedbackEnabled;
+            propertyChangeSupport.firePropertyChange("audioFeedbackEnabled", old, audioFeedbackEnabled);
+        }
+    }
 
     {
         // Replace java for swing java
@@ -383,6 +399,10 @@ public class SwingAgiConfig extends AgiConfig {
                 new OkIcon(size);
             case PREV ->
                 new PrevIcon(size);
+            case REWIND ->
+                new RewindIcon(size);
+            case FAST_FORWARD ->
+                new FastForwardIcon(size);
             case CARDS_VIEW ->
                 new CardsIcon(size);
             case TABLE_VIEW ->
@@ -440,6 +460,16 @@ public class SwingAgiConfig extends AgiConfig {
      */
     public void forceSquare(AbstractButton button, int size) {
 
+    }
+
+    /**
+     * Extension hook for host environments (like IDEs) to contribute custom configuration panels
+     * to the session configuration dialog without coupling Swing to host modules.
+     *
+     * @return A custom configuration panel, or null if no host-specific config is present.
+     */
+    public JPanel createCustomConfigPanel() {
+        return null;
     }
 
     /**

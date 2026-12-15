@@ -11,9 +11,20 @@
       gtag('config', 'G-WMGS1YH2WD');
     </script>
     <meta charset="UTF-8">
-    <meta name="description" content="Developer Quick Start for Anahata ASI. Launch a headless AI container, embed it in a Java Swing app, or create custom NetBeans tools.">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quick Start | Anahata ASI Platform</title>
+    <title>Anahata ASI Quick Start | Maven Dependencies &amp; Setup Guide</title>
+    <meta name="description" content="Get started with Anahata ASI in minutes: Maven artifacts, NetBeans/IntelliJ plugin installation, Swing integration, and anahata-skills.md setup.">
+    <link rel="canonical" href="https://asi.anahata.uno/quickstart.html">
+    <meta property="og:title" content="Anahata ASI Quick Start | Maven Dependencies &amp; Setup Guide">
+    <meta property="og:description" content="Get started with Anahata ASI in minutes: Maven artifacts, NetBeans/IntelliJ plugin installation, Swing integration, and anahata-skills.md setup.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://asi.anahata.uno/quickstart.html">
+    <meta property="og:image" content="https://asi.anahata.uno/assets/architecture-pro.png">
+    <meta property="og:site_name" content="Anahata ASI">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Anahata ASI Quick Start | Maven Dependencies &amp; Setup Guide">
+    <meta name="twitter:description" content="Get started with Anahata ASI in minutes: Maven artifacts, NetBeans/IntelliJ plugin installation, Swing integration, and anahata-skills.md setup.">
+    <meta name="twitter:image" content="https://asi.anahata.uno/assets/architecture-pro.png">
     <link rel="icon" type="image/png" href="assets/favicon.png">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -43,7 +54,7 @@
     <div class="docs-wrapper">
         <aside class="sidebar">
             <div class="sidebar-nav">
-                <h4>Quick Start</h4>
+                <div class="sidebar-heading">Quick Start</div>
                 <ul>
                     <li><a href="#prerequisites" class="active">Prerequisites</a></li>
                     <li><a href="#dependencies">Dependencies</a></li>
@@ -59,8 +70,30 @@
                 <h1>Developer <span style="color: var(--barca-gold)">Quick Start</span></h1>
                 <p class="tagline" style="font-size: 1.4rem; color: var(--text-muted); margin-top: 0;">From zero to Artificial Super Intelligence in 5 minutes.</p>
                 <p>This guide will walk you through setting up an ASI Container, registering an AI provider, creating a custom tool, and running your very first agentic loop.</p>
+                <div class="info-box" style="border-left-color: var(--barca-gold); background: rgba(237, 187, 0, 0.08);">
+                    <h2 class="card-subheading" style="margin-top: 0; margin-bottom: 0.5rem; color: var(--white);"><i class="fas fa-robot" style="color: var(--barca-gold);"></i> Building Anahata Toolkits or Context Providers?</h2>
+                    <p style="margin-bottom: 0.8rem;">If you or your AI agent are developing custom toolkits or context providers, load our authoritative, compiler-grade skills specification directly into your active AGI session as a managed URL resource:</p>
+                    
+                    <div style="background: rgba(0,0,0,0.5); border: 1px solid rgba(237, 187, 0, 0.3); padding: 0.75rem 1rem; border-radius: 6px; font-family: monospace; font-size: 0.95rem; color: var(--primary-light); display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+                        <span id="skills-url-text">https://asi.anahata.uno/anahata-skills.md</span>
+                        <div style="display: flex; gap: 0.5rem; align-items: center;">
+                            <button onclick="navigator.clipboard.writeText('https://asi.anahata.uno/anahata-skills.md'); this.innerHTML='<i class=\'fas fa-check\'></i> Copied!'; setTimeout(() => this.innerHTML='<i class=\'far fa-copy\'></i> Copy URL', 2000);" style="background: rgba(237, 187, 0, 0.2); border: 1px solid var(--barca-gold); color: var(--barca-gold); padding: 5px 12px; border-radius: 4px; cursor: pointer; font-size: 0.85rem; display: flex; align-items: center; gap: 0.4rem; font-weight: 600;">
+                                <i class="far fa-copy"></i> Copy URL
+                            </button>
+                            <a href="https://asi.anahata.uno/anahata-skills.md" target="_blank" style="color: var(--text-muted); text-decoration: none; font-size: 0.85rem; display: flex; align-items: center; gap: 0.3rem;"><i class="fas fa-external-link-alt"></i> Open</a>
+                        </div>
+                    </div>
+
+                    <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0.6rem;">
+                        In the Anahata chat toolbar, click the purple <strong>Add URL Resource</strong> link button and paste the URL:
+                    </p>
+                    <div style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-top: 0.5rem;">
+                        <img src="assets/add-url-resource-button.png" alt="Add URL Resource Link Button" style="border-radius: 6px; border: 1px solid rgba(255,255,255,0.15); max-height: 52px; object-fit: contain;">
+                        <img src="assets/add-url-resource-dialog.png" alt="Add URL Resource Dialog" style="border-radius: 6px; border: 1px solid rgba(255,255,255,0.15); max-height: 120px; object-fit: contain;">
+                    </div>
+                </div>
                 <div class="info-box">
-                    <h4 style="margin-top: 0; margin-bottom: 0.5rem; color: var(--white);"><i class="fas fa-check-circle" style="color: var(--verified-green);"></i> Requirements</h4>
+                    <h2 class="card-subheading" style="margin-top: 0; margin-bottom: 0.5rem; color: var(--white);"><i class="fas fa-check-circle" style="color: var(--verified-green);"></i> Requirements</h2>
                     <p style="margin-bottom: 0;">Java 21 or higher, Maven, and an API key for a supported provider (e.g., Google Gemini, OpenAI, Anthropic, or any other model with an Anthropic or OpenAI compatible endpoint, local or remote).</p>
                 </div>
             </section>
@@ -83,12 +116,12 @@
     &lt;dependency&gt;
         &lt;groupId&gt;uno.anahata&lt;/groupId&gt;
         &lt;artifactId&gt;anahata-asi-core&lt;/artifactId&gt;
-        &lt;version&gt;1.0.0&lt;/version&gt;
+        &lt;version&gt;1.6.0-SNAPSHOT&lt;/version&gt;
     &lt;/dependency&gt;
     &lt;dependency&gt;
         &lt;groupId&gt;uno.anahata&lt;/groupId&gt;
         &lt;artifactId&gt;anahata-asi-gemini&lt;/artifactId&gt;
-        &lt;version&gt;1.0.0&lt;/version&gt;
+        &lt;version&gt;1.6.0-SNAPSHOT&lt;/version&gt;
     &lt;/dependency&gt;
 &lt;/dependencies&gt;</code></pre>
 
@@ -102,7 +135,7 @@ public class MyAppAgiConfig extends AgiConfig {
     public MyAppAgiConfig(AbstractAsiContainer container) {
         super(container);
         setSelectedProviderUuid("Gemini");
-        setSelectedModelId("models/gemini-3.5-flash");
+        setSelectedModelId("models/gemini-flash-latest");
         
         // Register your custom toolkit!
         getToolClasses().add(EnterpriseToolkit.class);
@@ -165,7 +198,7 @@ public class Main {
                         <pre><code class="language-xml">    &lt;dependency&gt;
         &lt;groupId&gt;uno.anahata&lt;/groupId&gt;
         &lt;artifactId&gt;anahata-asi-swing&lt;/artifactId&gt;
-        &lt;version&gt;1.0.0&lt;/version&gt;
+        &lt;version&gt;1.6.0-SNAPSHOT&lt;/version&gt;
     &lt;/dependency&gt;</code></pre>
                         
                         <h3 style="margin-top: 2rem; color: var(--white);">Embedded Configuration & Toolkits</h3>
@@ -263,13 +296,13 @@ public class EmbeddedSwingAppAsiContainer extends AbstractSwingAsiContainer {
                         <pre><code class="language-xml">    &lt;dependency&gt;
         &lt;groupId&gt;uno.anahata&lt;/groupId&gt;
         &lt;artifactId&gt;anahata-asi-desktop&lt;/artifactId&gt;
-        &lt;version&gt;1.0.0&lt;/version&gt;
+        &lt;version&gt;1.6.0-SNAPSHOT&lt;/version&gt;
     &lt;/dependency&gt;</code></pre>
 
                         <h3 style="margin-top: 2rem; color: var(--white);">2. Container & Config</h3>
                         <p>Extend <code>AsiDesktopAsiContainer</code> and define your custom default providers and configuration.</p>
                         <div class="code-header" style="text-transform: none;">MyAsiContainer.java</div>
-                        <pre><code class="language-java">import uno.anahata.asi.destkop.swing.AsiDesktopAsiContainer;
+                        <pre><code class="language-java">import uno.anahata.asi.desktop.swing.AsiDesktopAsiContainer;
 import uno.anahata.asi.agi.AgiConfig;
 
 public class MyAsiContainer extends AsiDesktopAsiContainer {
@@ -287,7 +320,7 @@ public class MyAsiContainer extends AsiDesktopAsiContainer {
                         <h3 style="margin-top: 2rem; color: var(--white);">3. Main Panel (Dashboard)</h3>
                         <p>Extend <code>AsiDesktopMainPanel</code> to inject your own application-specific tabs alongside the AI container.</p>
                         <div class="code-header" style="text-transform: none;">MyMainPanel.java</div>
-                        <pre><code class="language-java">import uno.anahata.asi.destkop.swing.AsiDesktopMainPanel;
+                        <pre><code class="language-java">import uno.anahata.asi.desktop.swing.AsiDesktopMainPanel;
 
 public class MyMainPanel extends AsiDesktopMainPanel {
     public MyMainPanel(MyAsiContainer container) {
@@ -343,21 +376,46 @@ public class Main {
                         <pre><code class="language-xml">&lt;dependency&gt;
     &lt;groupId&gt;uno.anahata&lt;/groupId&gt;
     &lt;artifactId&gt;anahata-asi-nb&lt;/artifactId&gt;
-    &lt;version&gt;1.0.0&lt;/version&gt;
+    &lt;version&gt;1.6.0-SNAPSHOT&lt;/version&gt;
     &lt;type&gt;nbm&lt;/type&gt;
 &lt;/dependency&gt;</code></pre>
                         
-                        <h3 style="margin-top: 2rem; color: var(--white);">Module Installer</h3>
-                        <div class="code-header" style="text-transform: none;">MyModuleInstaller.java</div>
-                        <pre><code class="language-java">import org.openide.modules.ModuleInstall;
+                        <h3 style="margin-top: 2rem; color: var(--white);">Custom NetBeans AGI Configuration</h3>
+                        <p>Extend <code>NetBeansAgiConfig</code> to add your custom domain toolkits to the starting tool classes:</p>
+                        <div class="code-header" style="text-transform: none;">MyNetBeansAgiConfig.java</div>
+                        <pre><code class="language-java">import uno.anahata.asi.AbstractAsiContainer;
+import uno.anahata.asi.nb.NetBeansAgiConfig;
+
+public class MyNetBeansAgiConfig extends NetBeansAgiConfig {
+    public MyNetBeansAgiConfig(AbstractAsiContainer container) {
+        super(container);
+        // Register your custom domain toolkit
+        getToolClasses().add(MyCustomToolkit.class);
+    }
+}</code></pre>
+
+                        <h3 style="margin-top: 2rem; color: var(--white);">Opening the Assistant Window</h3>
+                        <p>Open or dock the AI assistant in your NetBeans window system using <code>AgiTopComponent</code>:</p>
+                        <div class="code-header" style="text-transform: none;">OpenAssistantAction.java</div>
+                        <pre><code class="language-java">import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import org.openide.awt.ActionID;
+import org.openide.awt.ActionReference;
+import org.openide.awt.ActionRegistration;
+import uno.anahata.asi.agi.Agi;
+import uno.anahata.asi.nb.AgiTopComponent;
 import uno.anahata.asi.nb.AnahataInstaller;
 
-public class MyModuleInstaller extends ModuleInstall {
+@ActionID(category = "Window", id = "com.mycompany.OpenAssistantAction")
+@ActionRegistration(displayName = "Open AI Assistant")
+@ActionReference(path = "Menu/Window", position = 300)
+public class OpenAssistantAction implements ActionListener {
     @Override
-    public void restored() {
-        // Register your custom toolkit into the global ASI environment templates
-        AnahataInstaller.getContainer().getPreferences()
-            .getAgiTemplate().getToolClasses().add(MyCustomToolkit.class);
+    public void actionPerformed(ActionEvent e) {
+        Agi agi = AnahataInstaller.getContainer().createNewAgi();
+        AgiTopComponent tc = new AgiTopComponent(agi);
+        tc.open();
+        tc.requestActive();
     }
 }</code></pre>
                     </div>
@@ -391,7 +449,7 @@ public class EnterpriseToolkit extends AnahataToolkit {
                 <p>For complex enterprise integrations, toolkits must manage their own state persistence (Kryo serialization), interact with external resources, and integrate tightly with the ASI's prompt-assembly phase. To do this, your toolkit can leverage POJOs, transient fields, prompt-population callbacks, and early/late deserialization recovery hooks.</p>
                 
                 <div class="info-box">
-                    <h4 style="margin-top: 0; margin-bottom: 0.5rem; color: var(--white);"><i class="fas fa-sync-alt"></i> Rebind vs. PostActivate Lifecycle Hooks</h4>
+                    <h3 class="card-subheading" style="margin-top: 0; margin-bottom: 0.5rem; color: var(--white);"><i class="fas fa-sync-alt"></i> Rebind vs. PostActivate Lifecycle Hooks</h3>
                     <p style="margin-bottom: 0.8rem;">Because Anahata passivates and serializes the entire <code>Agi</code> session graph to a <code>.kryo</code> binary file on every turn, fields marked as <code>transient</code> (like database connections, threads, or UI listener supports) will be skipped during serialization. You must recover them on deserialization using our two-stage lifecycle hooks:</p>
                     <ul style="margin: 0; padding-left: 1.5rem; font-size: 0.9rem; line-height: 1.5;">
                         <li><b><code>rebind()</code> (Early Stage)</b>: Part of the <code>Rebindable</code> interface. Triggered <i>immediately</i> as soon as Kryo finishes deserializing your specific toolkit object, before the rest of the session graph is built. It is reserved strictly for restoring local transient variables (e.g. recreating <code>PropertyChangeSupport</code>). <i>Always invoke <code>super.rebind()</code> first!</i></li>
@@ -441,7 +499,6 @@ public class AdvancedEnterpriseToolkit extends AnahataToolkit {
     private String currentAuditId = "INIT-AUDIT";
 
     // Transient fields: Skipped by Kryo, must be recovered manually
-    private transient PropertyChangeSupport propertyChangeSupport;
     private transient MyDatabaseConnection dbConnection;
 
     // --- 1. Deserialization & Lifecycle Recovery ---
@@ -449,8 +506,8 @@ public class AdvancedEnterpriseToolkit extends AnahataToolkit {
     @Override
     public void rebind() {
         super.rebind(); // CRITICAL: Always invoke parent rebind first!
-        log.debug("Early stage: Recreating transient PropertyChangeSupport");
-        this.propertyChangeSupport = new PropertyChangeSupport(this);
+        // Note: super.rebind() already re-instantiates propertyChangeSupport automatically!
+        // Reset only your own custom transient fields here (e.g. this.httpClient = null;):
     }
 
     @Override

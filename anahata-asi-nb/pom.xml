@@ -4,19 +4,18 @@
     <parent>
         <groupId>uno.anahata</groupId>
         <artifactId>anahata-asi-parent</artifactId>
-        <version>1.4.0-SNAPSHOT</version>
+        <version>1.6.3-SNAPSHOT</version>
     </parent>
     
     <artifactId>anahata-asi-nb</artifactId>
-    <version>1.4.0-SNAPSHOT</version>
+    <version>1.6.3-SNAPSHOT</version>
     <packaging>nbm</packaging>
     
     <name>Anahata ASI Studio - NetBeans</name>
     <description>The Best Java AI Assistant On Earth | Anahata ASI RI and SDK.</description>
     <properties>
-        <!-- Allows callers to isolate the test JVM without changing IDE runtime options. -->
-        <argLine></argLine>
-        <netbeans.version>RELEASE310</netbeans.version>
+        <netbeans.version>RELEASE320</netbeans.version>
+        <bouncycastle.version>1.86</bouncycastle.version>
         <!-- <netbeans.installation>/usr/lib/apache-netbeans</netbeans.installation> -->
     </properties>
     <dependencies>
@@ -533,13 +532,25 @@
         <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcprov-jdk18on</artifactId>
-            <version>1.83</version>
+            <version>${bouncycastle.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcpkix-jdk18on</artifactId>
-            <version>1.83</version>
+            <version>${bouncycastle.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpg-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcutil-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
             <scope>provided</scope>
         </dependency>
         
@@ -831,7 +842,7 @@
                         </dependency>
                         <dependency>
                             <type>impl</type>
-                            <id>org.netbeans.api:org-netbeans-lig-bit</id>
+                            <id>org.netbeans.api:org-netbeans-libs-git</id>
                         </dependency>
                     </moduleDependencies>
                     <publicPackages>

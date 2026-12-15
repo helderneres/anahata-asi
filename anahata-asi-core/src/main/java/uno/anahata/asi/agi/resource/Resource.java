@@ -16,7 +16,7 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import uno.anahata.asi.agi.Agi;
 import uno.anahata.asi.agi.context.ContextProvider;
-import uno.anahata.asi.agi.context.ContextPosition;
+import uno.anahata.asi.agi.context.PromptZonePreference;
 import uno.anahata.asi.agi.event.BasicPropertyChangeSource;
 import uno.anahata.asi.agi.message.RagMessage;
 import uno.anahata.asi.agi.provider.AbstractModel;
@@ -72,10 +72,15 @@ public class Resource extends BasicPropertyChangeSource implements Rebindable, C
     private RefreshPolicy refreshPolicy = RefreshPolicy.LIVE;
 
     /**
-     * The designated position for this resource in the model's prompt. Defaults
-     * to PROMPT_AUGMENTATION.
+     * The functional role of this resource within the session. Defaults to WORKSPACE_CONTEXT.
      */
-    private ContextPosition contextPosition = ContextPosition.PROMPT_AUGMENTATION;
+    private ResourceRole role = ResourceRole.WORKSPACE_CONTEXT;
+
+    /**
+     * The designated prompt zone preference for this resource when in WORKSPACE_CONTEXT role.
+     * Defaults to AUTO.
+     */
+    private PromptZonePreference promptZonePreference = PromptZonePreference.AUTO;
 
     /**
      * Whether this resource is currently providing context to the model.
@@ -240,17 +245,40 @@ public class Resource extends BasicPropertyChangeSource implements Rebindable, C
     }
 
     /**
-     * Sets the context position and fires a property change event if different.
+     * Sets the functional resource role and fires a property change event if different.
      *
-     * @param position The new position (SYSTEM_INSTRUCTIONS or
-     * PROMPT_AUGMENTATION).
+     * @param role The new role (SYSTEM_INSTRUCTION or WORKSPACE_CONTEXT).
      */
-    public void setContextPosition(ContextPosition position) {
-        ContextPosition old = this.contextPosition;
-        if (old != position) {
-            this.contextPosition = position;
-            propertyChangeSupport.firePropertyChange("contextPosition", old, position);
+    public void setRole(ResourceRole role) {
+        ResourceRole old = this.role;
+        if (old != role) {
+            this.role = role;
+            propertyChangeSupport.firePropertyChange("role", old, role);
         }
+    }
+
+    /**
+     * Sets the prompt zone preference and fires a property change event if different.
+     *
+     * @param preference The new preference (AUTO, BEFORE_HISTORY, or AFTER_HISTORY).
+     */
+    public void setPromptZonePreference(PromptZonePreference preference) {
+        PromptZonePreference old = this.promptZonePreference;
+        if (old != preference) {
+            this.promptZonePreference = preference;
+            propertyChangeSupport.firePropertyChange("promptZonePreference", old, preference);
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Returns the configured prompt zone preference for this resource.
+     * </p>
+     */
+    @Override
+    public PromptZonePreference getPromptZonePreference() {
+        return promptZonePreference;
     }
 
     /**
@@ -300,10 +328,14 @@ public class Resource extends BasicPropertyChangeSource implements Rebindable, C
      */
     @Override
     public void populateMessage(RagMessage ragMessage) throws Exception {
-        if (contextPosition == ContextPosition.PROMPT_AUGMENTATION) {
+        if (role == ResourceRole.WORKSPACE_CONTEXT) {
+            if (!handle.exists() && !view.hasContent()) {
+                return;
+            }
+            reloadIfNeeded();
             view.populateRag(ragMessage);
 
-            if (handle != null) {
+            if (handle.exists()) {
                 for (String part : handle.getAnnex()) {
                     if (part != null && !part.isBlank()) {
                         ragMessage.addTextPart(part);
@@ -316,23 +348,17 @@ public class Resource extends BasicPropertyChangeSource implements Rebindable, C
     /**
      * {@inheritDoc}
      * <p>
-     * Implementation details: Performs a 'Pure Sense' of instructions.
-     * Freshness is guaranteed by turn-level orchestration.
+     * Implementation details: Performs self-contained reload if needed and
+     * returns the resource instructions prefixed with its header.
      * </p>
      */
     @Override
     public List<String> getSystemInstructions() throws Exception {
-        if (contextPosition == ContextPosition.SYSTEM_INSTRUCTIONS) {
+        if (role == ResourceRole.SYSTEM_INSTRUCTION) {
+            reloadIfNeeded();
             List<String> instructions = new ArrayList<>(view.getInstructions());
             if (instructions.isEmpty()) {
-                return Collections.singletonList("**WARNING**: Managed resource '" + getName() + "' (" + getMimeType() + ") cannot be used as SYSTEM_INSTRUCTIONS because it is a binary resource. Please move it to PROMPT_AUGMENTATION.");
-            }
-            if (handle != null) {
-                for (String part : handle.getAnnex()) {
-                    if (part != null && !part.isBlank()) {
-                        instructions.add(part);
-                    }
-                }
+                return Collections.singletonList(getHeader() + "\n**WARNING**: Managed resource '" + getName() + "' (" + getMimeType() + ") cannot be used as SYSTEM_INSTRUCTION because it is a binary resource. Please move it to WORKSPACE_CONTEXT.");
             }
             return instructions;
         }
@@ -411,6 +437,69 @@ public class Resource extends BasicPropertyChangeSource implements Rebindable, C
     }
 
     /**
+     * Returns the last modified timestamp of the underlying source handle.
+     *
+     * @return The timestamp in epoch milliseconds.
+     */
+    public long getLastModified() {
+        return handle.getLastModified();
+    }
+
+    /**
+     * Determines if this resource is interpreted as plain text by a {@link TextView}.
+     *
+     * @return true if the active view is a TextView.
+     */
+    public boolean isText() {
+        return view instanceof TextView;
+    }
+
+    /**
+     * Determines if this resource is interpreted as binary media by a {@link MediaView}.
+     *
+     * @return true if the active view is a MediaView.
+     */
+    public boolean isMedia() {
+        return view instanceof MediaView;
+    }
+
+    /**
+     * Determines if this resource represents an image based on its view and MIME classification.
+     *
+     * @return true if this is a binary media resource with an image MIME type.
+     */
+    public boolean isImage() {
+        return isMedia() && getMimeType() != null && getMimeType().toLowerCase().startsWith("image/");
+    }
+
+    /**
+     * Determines if this resource represents an audio stream based on its view and MIME classification.
+     *
+     * @return true if this is a binary media resource with an audio MIME type.
+     */
+    public boolean isAudio() {
+        return isMedia() && getMimeType() != null && getMimeType().toLowerCase().startsWith("audio/");
+    }
+
+    /**
+     * Determines if this resource represents a video stream based on its view and MIME classification.
+     *
+     * @return true if this is a binary media resource with a video MIME type.
+     */
+    public boolean isVideo() {
+        return isMedia() && getMimeType() != null && getMimeType().toLowerCase().startsWith("video/");
+    }
+
+    /**
+     * Determines if this resource represents a PDF document based on its view and MIME classification.
+     *
+     * @return true if this is a binary media resource with PDF MIME type.
+     */
+    public boolean isPdf() {
+        return isMedia() && "application/pdf".equalsIgnoreCase(getMimeType());
+    }
+
+    /**
      * {@inheritDoc}
      * <p>
      * Implementation details: Delegates to handle and view polymorphic
@@ -424,9 +513,12 @@ public class Resource extends BasicPropertyChangeSource implements Rebindable, C
         sb.append("Description: ").append(description).append("\n");
         sb.append("Registration Time: ").append(TimeUtils.formatSmartTimestamp(Instant.ofEpochMilli(registrationTime))).append("\n");
         sb.append("Refresh Policy: ").append(getRefreshPolicy()).append("\n");
-        sb.append("Context Position: ").append(getContextPosition()).append("\n");
+        sb.append("Resource Role: ").append(getRole()).append("\n");
+        sb.append("Prompt Zone: ").append(getPromptZonePreference()).append("\n");
 
-        if (!providing) {
+        if (!handle.exists()) {
+            sb.append("Status: **OFFLINE / NOT FOUND ON DISK** (Underlying resource does not exist at URI: ").append(handle.getUri()).append(")\n");
+        } else if (!providing) {
             sb.append("Status: **DISABLED / NOT PROVIDING** (Content is hidden from context to save tokens. Use Resources.setProviding([\"").append(uuid).append("\"], true) to view content)\n");
         } else {
             sb.append(view.getHeader()).append("\n");
@@ -440,18 +532,22 @@ public class Resource extends BasicPropertyChangeSource implements Rebindable, C
             }
         }
 
-        if (contextPosition == ContextPosition.SYSTEM_INSTRUCTIONS && view instanceof MediaView) {
-            sb.append("Status: **WARNING** (Position set to SYSTEM_INSTRUCTIONS but resource is binary/media)\n");
+        if (role == ResourceRole.SYSTEM_INSTRUCTION && view instanceof MediaView) {
+            sb.append("Status: **WARNING** (Role set to SYSTEM_INSTRUCTION but resource is binary/media)\n");
         }
 
         return sb.toString();
     }
 
     /**
+     * {@inheritDoc}
+     * <p>
      * Gets the parent AGI session.
+     * </p>
      *
      * @return The active Agi session, or null.
      */
+    @Override
     public Agi getAgi() {
         return agi;
     }
@@ -486,7 +582,7 @@ public class Resource extends BasicPropertyChangeSource implements Rebindable, C
      */
     @Override
     public int getInstructionsTokenCount() {
-        if (!isEffectivelyProviding() || contextPosition != ContextPosition.SYSTEM_INSTRUCTIONS) {
+        if (!isEffectivelyProviding() || role != ResourceRole.SYSTEM_INSTRUCTION) {
             return 0;
         }
         try {
@@ -523,7 +619,7 @@ public class Resource extends BasicPropertyChangeSource implements Rebindable, C
             return 0;
         }
         int headerTokens = model.countTokens(getHeader());
-        int viewTokens = (isEffectivelyProviding() && contextPosition == ContextPosition.PROMPT_AUGMENTATION) ? view.getTokenCount() : 0;
+        int viewTokens = (isEffectivelyProviding() && role == ResourceRole.WORKSPACE_CONTEXT && view.hasContent()) ? view.getTokenCount() : 0;
         return headerTokens + viewTokens;
     }
 

@@ -11,9 +11,21 @@
       gtag('config', 'G-WMGS1YH2WD');
     </script>
     <meta charset="UTF-8">
-    <meta name="description" content="Anahata ASI Swing UI. Build rich, multimodal agentic workflows using reactive Java Swing components, graphical diffs, and context viewports.">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Anahata Swing | Extension Points</title>
+    <title>Anahata ASI Swing | Reactive Desktop UI &amp; Media Components</title>
+    <meta name="description" content="Provider-agnostic Java Swing UI toolkit with multimodal PDF/image/audio viewers, live screen sharing, Mermaid rendering, and CwGC charts.">
+    <meta name="keywords" content="Anahata ASI Swing, Java Swing AI components, Flexmark Swing markdown, RSyntaxTextArea AI, metabolic context donut chart"/>
+    <link rel="canonical" href="https://asi.anahata.uno/swing.html">
+    <meta property="og:title" content="Anahata ASI Swing | Reactive Desktop UI &amp; Media Components">
+    <meta property="og:description" content="Provider-agnostic Java Swing UI toolkit with multimodal PDF/image/audio viewers, live screen sharing, Mermaid rendering, and CwGC charts.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://asi.anahata.uno/swing.html">
+    <meta property="og:image" content="https://asi.anahata.uno/screenshots/context-explorer-tree.png">
+    <meta property="og:site_name" content="Anahata ASI">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Anahata ASI Swing | Reactive Desktop UI &amp; Media Components">
+    <meta name="twitter:description" content="Provider-agnostic Java Swing UI toolkit with multimodal PDF/image/audio viewers, live screen sharing, Mermaid rendering, and CwGC charts.">
+    <meta name="twitter:image" content="https://asi.anahata.uno/screenshots/context-explorer-tree.png">
     <link rel="icon" type="image/png" href="assets/favicon.png">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -34,12 +46,14 @@
     <div class="docs-wrapper">
         <aside class="sidebar">
             <div class="sidebar-nav">
-                <h4>Extension points</h4>
+                <div class="sidebar-heading">Extension points</div>
                 <ul>
                     <li><a href="#agipanel">AgiPanel</a></li>
                     <li><a href="#orchestration">Host Orchestration</a></li>
                     <li><a href="#toolkit-renderers">Toolkit Dashboards</a></li>
+                    <li><a href="#context-provider-ui">Context Provider Panels</a></li>
                     <li><a href="#param-renderers">Tool Parameters</a></li>
+                    <li><a href="#provider-panels">AI Provider Panels</a></li>
                     <li><a href="#tool-approval">Tool Approval</a></li>
                     <li><a href="#multimodal-audio">Multimodal & Audio</a></li>
                     <li><a href="#input-composition">Input Composition</a></li>
@@ -58,8 +72,14 @@
                 <h1>AgiPanel: The visual host</h1>
                 <p>The <code>AgiPanel</code> is the primary visual container for an individual AGI session. It manages the reactive flow between the chat history, the input compositor, and session observability.</p>
                 
+                <div class="info-box" style="border-left-color: var(--barca-gold); background: rgba(237, 187, 0, 0.08); padding: 1.5rem; border-radius: 8px; margin: 2rem 0; border-left: 4px solid var(--barca-gold);">
+                    <h2 class="card-subheading" style="margin-top: 0; margin-bottom: 0.5rem; color: var(--white);"><i class="fas fa-robot" style="color: var(--barca-gold);"></i> Building Anahata Toolkits or UI Extensions?</h2>
+                    <p style="margin-bottom: 0.5rem;">If you or your AI agent are developing custom toolkits, context providers, or UI renderers, load our authoritative, compiler-grade specification directly into your active AGI session as a managed URL resource:</p>
+                    <code style="color: var(--primary-light); background: rgba(0,0,0,0.4); padding: 4px 8px; border-radius: 4px; font-family: monospace; display: inline-block;">Resources.loadResources(["https://asi.anahata.uno/anahata-skills.md"]);</code>
+                </div>
+
                 <div class="nb-card" style="border-top-color: var(--barca-gold);">
-                    <h5 style="color: var(--white); margin-top: 0;">Unified Workspace Bridge</h5>
+                    <h2 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">Unified Workspace Bridge</h2>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The <code>AgiTransferHandler</code> provides deep drag-and-drop integration. Dragging files into any part of the <code>AgiPanel</code> (including the status bar) automatically triggers the V2 Resource registration workflow, ensuring context is always just a drop away.</p>
                 </div>
 
@@ -70,7 +90,7 @@
                 </div>
 
                 <div class="nb-card" style="border-top-color: var(--barca-gold);">
-                    <h5 style="color: var(--white); margin-top: 0;">The Barça Palette (Visual Identity)</h5>
+                    <h2 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">The Barça Palette (Visual Identity)</h2>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The UI uses a functional color system mapped to the <code>AgiStatus</code> lifecycle. These colors communicate the session's metabolic state:</p>
                     <ul style="font-size: 0.85rem; columns: 2; margin-top: 10px;">
                         <li><span style="color: #50c878;">●</span> <b>Emerald:</b> Awakening</li>
@@ -84,7 +104,7 @@
                 </div>
 
                 <div class="nb-card" style="border-top-color: var(--barca-gold);">
-                    <h5 style="color: var(--white); margin-top: 0;">Biological Synchronization</h5>
+                    <h2 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">Biological Synchronization</h2>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The UI maintains identity-preserving stability via a <b>Diff-and-Update</b> strategy. Messages and parts are tracked by unique domain IDs, ensuring component reuse. This prevents flicker and preserves scroll-state even during massive model responses.</p>
                 </div>
             </section>
@@ -94,7 +114,7 @@
                 <p>Build your own host environment by extending <code>AbstractAsiContainerPanel</code>. It provides the session lifecycle operations (New, Import, Dispose) and a background refresh loop. The framework ships with two out-of-the-box implementations: <code>AsiCardsContainerPanel</code> (sticky-note dashboard) and <code>AsiTableContainerPanel</code> (compact grid).</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-blue);">
-                    <h5 style="color: var(--white); margin-top: 0;">Metabolic Efficiency</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">Metabolic Efficiency</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The <code>AbstractAsiContainerPanel</code> implements a 1-second refresh timer that automatically <b>pauses</b> when the component is hidden via the <code>HierarchyListener</code>, ensuring zero CPU overhead during background tasks.</p>
                 </div>
 
@@ -122,62 +142,92 @@ AbstractAsiContainerPanel <|-- AsiTableContainerPanel
             </section>
 
             <section id="toolkit-renderers">
-                <h2>Toolkit Dashboards</h2>
-                <p>Create specialized visual panels for your toolkits by implementing the <code>ToolkitRenderer</code> interface. Register renderers in the <code>ToolkitUiRegistry</code> for per-session instantiation.</p>
+                <h2>Toolkit Dashboards (ToolkitUI)</h2>
+                <p>Provide dedicated Swing management consoles for your toolkits when selected in the <b>Context Explorer TreeTable</b>. Implement <code>ToolkitUI&lt;T&gt;</code> and extend <code>AbstractToolkitRenderer&lt;T&gt;</code>. Register your strategy in the <code>ToolkitUiRegistry</code>.</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-gold);">
-                    <h5 style="color: var(--white); margin-top: 0;">The Visual Handshake</h5>
-                    <p style="font-size: 0.9rem; opacity: 0.8;">The <code>createToolkitPanel()</code> method is your visual handshake. It connects your Swing component to a live toolkit instance. This is separate from Core <code>rebind()</code>, which handles metabolic recovery after serialization.</p>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">The Decoupled Strategy Pattern</h3>
+                    <p style="font-size: 0.9rem; opacity: 0.8;">The <code>ToolkitUI&lt;T&gt;</code> factory creates a fresh <code>ToolkitRenderer&lt;T&gt;</code> when a toolkit node is selected in the UI. <code>AbstractToolkitRenderer&lt;T&gt;</code> automatically attaches an EDT-safe <code>PropertyChangeListener</code> to the domain toolkit, keeping controls synchronized with zero boilerplate.</p>
                 </div>
 
-                <div class="mermaid-card" onclick="this.classList.toggle('expanded')">
-                    <div class="code-header">Toolkit Rendering SPI</div>
-                    <div class="mermaid">
-classDiagram
-class ToolkitRenderer {
-createToolkitPanel
-}
-class AbstractToolkitRenderer {
-onBind
-propertyChange
-}
-class ToolkitUiRegistry {
-register
-createRenderer
-}
-ToolkitRenderer <|.. AbstractToolkitRenderer
-ToolkitUiRegistry --> ToolkitRenderer
-                    </div>
-                </div>
+                <div class="code-header">Example: Building & Registering a Toolkit UI</div>
+                <pre><code class="language-java">// 1. Extend AbstractToolkitRenderer for automatic EDT property change dispatch
+public class RadioRenderer extends AbstractToolkitRenderer&lt;Radio&gt; {
+    public RadioRenderer(Radio radio) {
+        super(radio);
+        setLayout(new BorderLayout());
+        add(new JLabel("Station: " + radio.getCurrentStationUrl()), BorderLayout.CENTER);
+    }
 
-                <div class="code-header">Example: Building a Dashboard</div>
-                <pre><code class="language-java">// 1. Extend the base for automatic EDT-safe binding
-public class MyToolkitRenderer extends AbstractToolkitRenderer&lt;MyToolkit&gt; {
     @Override
-    protected void onBind() {
-        // Build your layout here (called by createToolkitPanel())
-        add(new JLabel("Status: " + getAnahataToolkit().getStatus()));
+    public void propertyChange(PropertyChangeEvent evt) {
+        // Automatically dispatched on EDT when toolkit fires changes!
+        if ("playing".equals(evt.getPropertyName())) {
+            updatePlayState((Boolean) evt.getNewValue());
+        }
     }
 }
 
-// 2. Register mapping in your host application
-ToolkitUiRegistry.getInstance().register(MyToolkit.class, MyToolkitRenderer.class);</code></pre>
+// 2. Implement ToolkitUI factory
+public class RadioUI implements ToolkitUI&lt;Radio&gt; {
+    @Override
+    public ToolkitRenderer&lt;Radio&gt; createRenderer(Radio radio) {
+        return new RadioRenderer(radio);
+    }
+}
+
+// 3. Register in your container's static initializer
+ToolkitUiRegistry.getInstance().register(Radio.class, new RadioUI());</code></pre>
+            </section>
+
+            <section id="context-provider-ui">
+                <h2>Context Provider Panels (ContextProviderUI)</h2>
+                <p>Provide customized inspector panels for any custom <code>ContextProvider</code> in the Context Explorer TreeTable. Implement <code>ContextProviderUI&lt;T&gt;</code> and extend <code>AbstractContextProviderPanel&lt;T&gt;</code>. Register your strategy in <code>ContextProviderUiRegistry</code>.</p>
+                
+                <div class="nb-card" style="border-top-color: var(--barca-blue);">
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">Interactive Telemetry Controls</h3>
+                    <p style="font-size: 0.9rem; opacity: 0.8;">The <code>DirectoryTreeContextProviderPanel</code> provides live <code>JSpinner</code> recursion depth spinners and glob pattern text fields. When adjusted by the user, the component updates the provider directly and fires domain events to refresh the tree live.</p>
+                </div>
+
+                <div class="code-header">Example: Context Provider UI Registration</div>
+                <pre><code class="language-java">ContextProviderUiRegistry.getInstance().register(
+    DirectoryTreeContextProvider.class, 
+    new DirectoryTreeContextProviderUI()
+);</code></pre>
             </section>
 
             <section id="param-renderers">
-                <h2>Tool Parameters</h2>
-                <p>Create specialized visualizers for <code>@AgiToolParam</code> arguments. Renderers are resolved based on the Java type or an explicit <code>rendererId</code> hint in the annotation.</p>
+                <h2>Tool Parameters (ParameterRendererFactory)</h2>
+                <p>Transform raw JSON tool call arguments inside chat cards into rich, interactive Swing components using <code>ParameterRendererFactory</code>. Register renderers by parameter class type or by explicit <code>rendererId</code>.</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-gold);">
-                    <h5 style="color: var(--white); margin-top: 0;">Representational Fidelity</h5>
-                    <p style="font-size: 0.9rem; opacity: 0.8;">The <code>updateContent()</code> method allows your UI to reflect changes in parameter values as they are being streamed or refined by the model bit-by-bit.</p>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">Built-in Parameter Renderers</h3>
+                    <ul style="font-size: 0.85rem; columns: 2; margin-top: 10px; line-height: 1.6;">
+                        <li><b>FullTextResourceUpdate:</b> Side-by-side graphical diff with line comment bubbles.</li>
+                        <li><b>TextResourceReplacements:</b> Surgical replacement diff viewer.</li>
+                        <li><b>CodeRefinementBatch:</b> AST structural refinement diff viewer.</li>
+                        <li><b>JavaCodeParameterRenderer:</b> Java script editor with classpath resolution.</li>
+                        <li><b>Chip Renderers:</b> <code>"resource"</code>, <code>"uri"</code>, <code>"path"</code> interactive pills.</li>
+                        <li><b>List Layouts:</b> <code>"tabs"</code> (AdjustingTabPane), <code>"vbox"</code>, <code>"wrap"</code>.</li>
+                    </ul>
                 </div>
 
-                <div class="code-header">Example: Custom UI via Hint</div>
-                <pre><code class="language-java">@AgiTool("Performs a specialized operation")
-public void myTool(
-    @AgiToolParam(value = "Input", rendererId = "json") String input
-) { ... }</code></pre>
+                <div class="code-header">Example: Registering a Custom Parameter Renderer</div>
+                <pre><code class="language-java">// Register by Java DTO class
+ParameterRendererFactory.register(FullTextResourceUpdate.class, FullTextResourceUpdateRenderer.class);
+
+// Register by custom rendererId string
+ParameterRendererFactory.registerById("customChip", MyChipParameterRenderer.class);</code></pre>
+            </section>
+
+            <section id="provider-panels">
+                <h2>AI Provider Configuration Panels</h2>
+                <p>Customize the master-detail provider configuration view in the <b>Settings Command Center</b> by registering implementations of <code>AbstractAiProviderPanel&lt;T&gt;</code> in <code>AiProviderUiRegistry</code>.</p>
+                
+                <div class="nb-card" style="border-top-color: var(--primary-light);">
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">Hardware & Network Telemetry</h3>
+                    <p style="font-size: 0.9rem; opacity: 0.8;">The <code>OllamaAiProviderPanel</code> renders a real-time model pulling progress bar with byte counts, remote tags exploration, and a live GPU VRAM allocation meter. <code>GeminiAiProviderPanel</code> and <code>OpenAiResponsesProviderPanel</code> manage dynamic API key pools and tool toggles.</p>
+                </div>
             </section>
 
             <section id="tool-approval">
@@ -185,7 +235,7 @@ public void myTool(
                 <p>The <code>ToolCallPanel</code> manages the lifecycle of a tool request. It provides a tabbed interface to inspect arguments, review output, and provide feedback.</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-gold);">
-                    <h5 style="color: var(--white); margin-top: 0;">Tabbed Height Invariants</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">Tabbed Height Invariants</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The <code>adjustTabbedPaneHeight()</code> method leverages content-aware <code>getPreferredSize()</code> to perfectly fit host-native components, eliminating redundant scrollbars and offsets.</p>
                 </div>
 
@@ -218,7 +268,7 @@ AbstractToolCall --> AbstractToolResponse
                 <p>Treat audio as a first-class citizen. Extend input capabilities with recording logic and monitor metabolic state via autonomous sound feedback.</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-red);">
-                    <h5 style="color: var(--white); margin-top: 0;">RMS Metering</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">RMS Metering</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The <code>MicrophonePanel</code> implements real-time RMS metering, capturing raw PCM data while marshaling volume levels to the <code>levelBar</code> on the EDT for high-fidelity recording feedback.</p>
                 </div>
 
@@ -236,7 +286,7 @@ private void handleStatusSound(AgiStatus newStatus) {
                 <p>The <code>InputPanel</code> maintains a "Live" <code>InputUserMessage</code> that enables real-time Markdown preview and multimodal attachment logic.</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-red);">
-                    <h5 style="color: var(--white); margin-top: 0;">Composition Dynamics</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">Composition Dynamics</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The panel integrates an <b>UndoManager</b> for transactional text editing and a <b>"Clean Slate"</b> shortcut (Decline Pending & Send) to quickly clear the previous turn's tool requests before submission.</p>
                 </div>
 
@@ -277,7 +327,7 @@ public void attach(Path p) throws Exception {
                 <p>The <code>ResourceUI</code> strategy decouples domain <code>Resource</code> data from its visual interpretation. This allows swapping between host-native editors and standalone components.</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-blue);">
-                    <h5 style="color: var(--white); margin-top: 0;">Modular Metadata Hooks</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">Modular Metadata Hooks</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The <code>createHandlePanel()</code> and <code>createViewPanel()</code> hooks allow you to inject specialized inspectors for URI attributes and viewport settings (V2) alongside the primary content visualization.</p>
                 </div>
 
@@ -310,7 +360,7 @@ ResourceUiRegistry.getInstance().setResourceUI(new NetBeansResourceUI());</code>
                 <p>The rendering engine breaks messages into atomic segments. Add specialized visualizers for markdown elements (like charts) by extending <code>AbstractTextSegmentRenderer</code>.</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-red);">
-                    <h5 style="color: var(--white); margin-top: 0;">The Prober Strategy</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">The Prober Strategy</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">Your renderer uses the <code>matches()</code> method to claim a segment from a <code>TextSegmentDescriptor</code>. This delegates rendering of specific code-block tags to your custom components.</p>
                 </div>
 
@@ -353,7 +403,7 @@ public class ChartRenderer extends AbstractTextSegmentRenderer {
                 <p>The framework uses a provider-agnostic icon system. Implement host-specific providers to inject real IDE icons or register custom programmatic icons.</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-blue);">
-                    <h5 style="color: var(--white); margin-top: 0;">The SCALE_SMOOTH Invariant</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">The SCALE_SMOOTH Invariant</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The <code>IconUtils</code> utility leverages the <code>Image.SCALE_SMOOTH</code> algorithm. This provides superior anti-aliasing for small UI icons (16x16, 24x24) compared to single-pass Graphics2D scaling, maintaining visual fidelity.</p>
                 </div>
 
@@ -393,7 +443,7 @@ public class NetBeansIconProvider implements IconProvider {
                 <p>Anahata model events occur on background threads. Use <code>EdtPropertyChangeListener</code> to update components safely on the EDT.</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-gold);">
-                    <h5 style="color: var(--white); margin-top: 0;">The SwingTask & rebind() Duality</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">The SwingTask & rebind() Duality</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">Use <code>SwingTask</code> for one-off background operations. For persistent reactivity, implement the <b>rebind()</b> hook to re-attach your listeners after the session is reloaded from disk.</p>
                 </div>
 
@@ -433,7 +483,7 @@ new SwingTask&lt;Path&gt;(parentComponent, "Saving Session", () -> {
                 <p>Interactive interface for responses backed by external knowledge. Citations are rendered as interactive chips linked to source material.</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-red);">
-                    <h5 style="color: var(--white); margin-top: 0;">GroundingMetadataPanel</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">GroundingMetadataPanel</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">Parses grounding metadata into a navigable grid of source cards. Each card provides a snippet, title, and URI link to the browser.</p>
                 </div>
 
@@ -450,17 +500,17 @@ chip.addActionListener(e -> {
                 <p>Real-time observability via push-pull refresh. <code>StatusPanel</code> and <code>AgiCard</code> aggregate metrics from status, tokens, and error logs.</p>
                 
                 <div class="nb-card" style="border-top-color: var(--barca-gold);">
-                    <h5 style="color: var(--white); margin-top: 0;">Multi-Source Reactivity</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">Multi-Source Reactivity</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The <code>AgiCard</code> implements high-salience observability by listening to four distinct domain sources simultaneously: <b>Agi</b> (nickname), <b>StatusManager</b> (current status), <b>ContextManager</b> (tokens), and <b>ResourceManager</b> (active resources).</p>
                 </div>
 
                 <div class="nb-card" style="border-top-color: var(--barca-gold);">
-                    <h5 style="color: var(--white); margin-top: 0;">The JNDI Context Explorer</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">The JNDI Context Explorer</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The <code>ContextPanel</code> uses a JNDI-style tree (<code>AbstractContextNode</code>). Nodes maintain identity-preserving synchronization while <b>recursively aggregating</b> token weights.</p>
                 </div>
 
                 <div class="nb-card" style="border-top-color: var(--barca-gold);">
-                    <h5 style="color: var(--white); margin-top: 0;">Push-Pull Metabolic Loop</h5>
+                    <h3 class="card-subheading-sm" style="color: var(--white); margin-top: 0;">Push-Pull Metabolic Loop</h3>
                     <p style="font-size: 0.9rem; opacity: 0.8;">The <code>StatusPanel</code> combines <code>EdtPropertyChangeListener</code> (push) with a 1-second <code>refreshTimer</code> (pull) to maintain a live feed of the ASI's health with zero CPU overhead when hidden.</p>
                 </div>
 
@@ -520,6 +570,6 @@ private void updateBackground() {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
     <script src="nav.js"></script>
-    <img referrerpolicy="no-referrer-when-downgrade" src="https://static.scarf.sh/a.png?x-pxid=f19c44f5-8b2e-458f-beab-96e4f9f8e603" />
+    <img referrerpolicy="no-referrer-when-downgrade" src="https://static.scarf.sh/a.png?x-pxid=f19c44f5-8b2e-458f-beab-96e4f9f8e603" alt="" width="1" height="1" />
 </body>
 </html>

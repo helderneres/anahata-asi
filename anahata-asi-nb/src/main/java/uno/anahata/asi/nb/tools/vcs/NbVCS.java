@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import javax.swing.JTextArea;
 import lombok.extern.slf4j.Slf4j;
 import org.netbeans.libs.git.GitBlameResult;
@@ -55,6 +56,7 @@ import org.openide.util.HelpCtx;
 import uno.anahata.asi.swing.internal.SwingUtils;
 import uno.anahata.asi.agi.message.RagMessage;
 import uno.anahata.asi.ide.tools.vcs.FastForwardPolicy;
+import uno.anahata.asi.ide.tools.vcs.GitProtocol;
 import uno.anahata.asi.ide.tools.vcs.HistoryEntry;
 import uno.anahata.asi.ide.tools.vcs.VcsDiff;
 import uno.anahata.asi.ide.tools.vcs.VcsFileStatus;
@@ -172,6 +174,7 @@ public class NbVCS extends AbstractVCS {
      * @return A list of {@link HistoryEntry} DTOs sorted in reverse chronological order.
      * @throws Exception if querying history fails.
      */
+    @Override
     @AgiTool(value = "Queries the unified chronological history of a file, combining VCS commits and NetBeans Local History.", permission = ToolPermission.APPROVE_ALWAYS)
     public List<HistoryEntry> getHistory(
             @AgiToolParam(value = "The absolute path of the file.", rendererId = "path") String filePath,
@@ -231,6 +234,7 @@ public class NbVCS extends AbstractVCS {
      * @return A {@link VcsDiff} DTO containing diff text and status classification.
      * @throws Exception if diff generation fails.
      */
+    @Override
     @AgiTool(value = "Generates a unified diff for a file against repository base or a specific revision using NetBeans APIs.", permission = ToolPermission.APPROVE_ALWAYS)
     public VcsDiff getDiff(
             @AgiToolParam(value = "The absolute path of the file to inspect.", rendererId = "path") String filePath,
@@ -314,6 +318,7 @@ public class NbVCS extends AbstractVCS {
      * @return Confirmation message of the revert operation.
      * @throws Exception if revert fails.
      */
+    @Override
     @AgiTool("Discards unstaged modifications in a file, reverting it to the repository pristine base revision.")
     public String revert(
             @AgiToolParam(value = "The absolute path of the file to revert.", rendererId = "path") String filePath) throws Exception {
@@ -345,31 +350,146 @@ public class NbVCS extends AbstractVCS {
     }
 
     /**
-     * Initializes a new Git repository in the specified directory and refreshes NetBeans VFS.
-     *
-     * @param directoryPath The absolute path of the directory to initialize as a Git repository.
-     * @return Confirmation message of repository initialization.
-     * @throws Exception if initialization fails.
+     * {@inheritDoc}
+     * <p>
+     * Implementation details: Initializes the repository via {@code GitClient.init()},
+     * configures the initial branch (defaulting to {@code main}) directly on the unborn branch
+     * in {@code .git/HEAD} or via {@code client.renameBranch()}, and if a remote URI is specified,
+     * normalizes it according to the requested {@link GitProtocol} (defaulting to SSH) and sets
+     * the remote configuration via {@code GitClient.setRemote()} in a single shot.
+     * </p>
      */
-    @AgiTool("Initializes a new Git repository in the specified directory.")
+    @Override
+    @AgiTool("Initializes a new Git repository in the specified directory, sets default branch to 'main', and optionally configures the remote with SSH.")
     public String gitInit(
-            @AgiToolParam(value = "The absolute path of the directory to initialize.", rendererId = "path") String directoryPath) throws Exception {
+            @AgiToolParam(value = "The absolute path of the directory to initialize.", rendererId = "path") String directoryPath,
+            @AgiToolParam(value = "Initial branch name. Defaults to 'main'.", required = false) String initialBranchName,
+            @AgiToolParam(value = "Optional remote URI or GitHub shorthand (e.g. 'git@github.com:org/repo.git', 'https://github.com/org/repo', or 'org/repo'). Automatically normalizes according to selected protocol.", required = false) String remoteUri,
+            @AgiToolParam(value = "Optional remote name. Defaults to 'origin'.", required = false) String remoteName,
+            @AgiToolParam(value = "Optional remote protocol (SSH or HTTPS). Defaults to SSH.", required = false) GitProtocol remoteProtocol) throws Exception {
 
         File dir = resolveDirectory(directoryPath);
+        String targetBranch = (initialBranchName != null && !initialBranchName.isBlank()) ? initialBranchName.trim() : "main";
+        String rName = (remoteName != null && !remoteName.isBlank()) ? remoteName.trim() : "origin";
+        GitProtocol protocol = (remoteProtocol != null) ? remoteProtocol : GitProtocol.SSH;
+
         GitClient client = Git.getInstance().getClient(dir);
+        ToolProgressMonitor monitor = new ToolProgressMonitor();
         try {
-            client.init(new ToolProgressMonitor());
+            client.init(monitor);
+
+            // Establish initial branch on unborn HEAD or rename existing branch
+            File headFile = new File(new File(dir, ".git"), "HEAD");
+            if (headFile.exists()) {
+                Files.writeString(headFile.toPath(), "ref: refs/heads/" + targetBranch + "\n", StandardCharsets.UTF_8);
+            }
+
+            // Configure remote in single shot if provided
+            if (remoteUri != null && !remoteUri.isBlank()) {
+                String formattedUri = formatRemoteUrl(remoteUri, protocol);
+                List<String> uris = Collections.singletonList(formattedUri);
+                List<String> pushUris = Collections.singletonList(formattedUri);
+                List<String> fetchSpecs = Collections.singletonList("+refs/heads/*:refs/remotes/" + rName + "/*");
+                List<String> pushSpecs = Collections.emptyList();
+                GitRemoteConfig remoteConfig = new GitRemoteConfig(rName, uris, pushUris, fetchSpecs, pushSpecs);
+                client.setRemote(remoteConfig, monitor);
+            }
         } finally {
             client.release();
         }
 
-        FileObject fo = FileUtil.toFileObject(dir);
-        if (fo != null) {
-            fo.refresh();
+        refreshVfs(dir);
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("Successfully initialized Git repository in: ").append(dir.getAbsolutePath());
+        sb.append(" [Branch: `").append(targetBranch).append("`]");
+        if (remoteUri != null && !remoteUri.isBlank()) {
+            sb.append(" with remote `").append(rName).append("` (").append(formatRemoteUrl(remoteUri, protocol)).append(")");
+        }
+        log(sb.toString());
+        return sb.toString();
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Implementation details: Normalizes the remote URI using {@link #formatRemoteUrl(String, GitProtocol)}
+     * (defaulting to SSH) and sets or updates the {@link GitRemoteConfig} on the repository via {@code GitClient.setRemote()}.
+     * </p>
+     */
+    @Override
+    @AgiTool("Sets or updates a remote configuration in the repository, automatically normalizing GitHub URLs according to the selected protocol.")
+    public String gitSetRemote(
+            @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
+            @AgiToolParam(value = "The remote name. Defaults to 'origin'.", required = false) String remoteName,
+            @AgiToolParam(value = "The remote URI or GitHub shorthand (e.g. 'git@github.com:org/repo.git', 'https://github.com/org/repo', or 'org/repo').") String remoteUri,
+            @AgiToolParam(value = "Optional remote protocol (SSH or HTTPS). Defaults to SSH.", required = false) GitProtocol remoteProtocol) throws Exception {
+
+        if (remoteUri == null || remoteUri.isBlank()) {
+            throw new AgiToolException("Remote URI cannot be empty.");
         }
 
-        log("Initialized Git repository in: " + dir.getAbsolutePath());
-        return "Successfully initialized Git repository in: " + dir.getAbsolutePath();
+        File repoRoot = requireRepoRoot(repoPath);
+        String rName = (remoteName != null && !remoteName.isBlank()) ? remoteName.trim() : "origin";
+        GitProtocol protocol = (remoteProtocol != null) ? remoteProtocol : GitProtocol.SSH;
+        String formattedUri = formatRemoteUrl(remoteUri, protocol);
+
+        GitClient client = Git.getInstance().getClient(repoRoot);
+        ToolProgressMonitor monitor = new ToolProgressMonitor();
+        try {
+            List<String> uris = Collections.singletonList(formattedUri);
+            List<String> pushUris = Collections.singletonList(formattedUri);
+            List<String> fetchSpecs = Collections.singletonList("+refs/heads/*:refs/remotes/" + rName + "/*");
+            List<String> pushSpecs = Collections.emptyList();
+            GitRemoteConfig remoteConfig = new GitRemoteConfig(rName, uris, pushUris, fetchSpecs, pushSpecs);
+            client.setRemote(remoteConfig, monitor);
+        } finally {
+            client.release();
+        }
+
+        refreshVfs(repoRoot);
+        String msg = "Successfully configured remote `" + rName + "` -> `" + formattedUri + "` in " + repoRoot.getName();
+        log(msg);
+        return msg;
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Implementation details: Delegates to {@code GitClient.renameBranch()} and refreshes
+     * NetBeans Virtual FileSystem and repository metadata.
+     * </p>
+     */
+    @Override
+    @AgiTool("Renames a Git branch in the repository.")
+    public String gitRenameBranch(
+            @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
+            @AgiToolParam(value = "The current name of the branch to rename.") String oldName,
+            @AgiToolParam(value = "The new name for the branch.") String newName) throws Exception {
+
+        if (oldName == null || oldName.isBlank()) {
+            throw new AgiToolException("Current branch name cannot be empty.");
+        }
+        if (newName == null || newName.isBlank()) {
+            throw new AgiToolException("New branch name cannot be empty.");
+        }
+
+        File repoRoot = requireRepoRoot(repoPath);
+        String oldBranch = oldName.trim();
+        String newBranch = newName.trim();
+
+        GitClient client = Git.getInstance().getClient(repoRoot);
+        ToolProgressMonitor monitor = new ToolProgressMonitor();
+        try {
+            client.renameBranch(oldBranch, newBranch, monitor);
+        } finally {
+            client.release();
+        }
+
+        refreshVfs(repoRoot);
+        String msg = "Successfully renamed branch `" + oldBranch + "` to `" + newBranch + "` in " + repoRoot.getName();
+        log(msg);
+        return msg;
     }
 
     /**
@@ -379,6 +499,7 @@ public class NbVCS extends AbstractVCS {
      * @return Formatted Markdown table containing the branch and status of modified/added/untracked files.
      * @throws Exception if status retrieval fails.
      */
+    @Override
     @AgiTool(value = "Gets the Git status for a repository or file.", permission = ToolPermission.APPROVE_ALWAYS)
     public String gitStatus(
             @AgiToolParam(value = "The path of the repository, directory, or file to check.", rendererId = "path") String path) throws Exception {
@@ -445,6 +566,7 @@ public class NbVCS extends AbstractVCS {
      * @return Confirmation message of staged files.
      * @throws Exception if staging fails.
      */
+    @Override
     @AgiTool("Stages one or more files into the Git index (supports created, modified, and deleted files).")
     public String gitAdd(
             @AgiToolParam(value = "List of file paths to stage into the Git index (supports created, modified, and deleted files).", rendererId = "path") List<String> filePaths) throws Exception {
@@ -510,6 +632,7 @@ public class NbVCS extends AbstractVCS {
      * @return Details of the created commit revision.
      * @throws Exception if commit fails.
      */
+    @Override
     @AgiTool("Commits changes headlessly in a single shot (automatically staging added, modified, or deleted files if specified).")
     public String gitCommit(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -590,6 +713,7 @@ public class NbVCS extends AbstractVCS {
      * @return Confirmation message of dialog dispatch.
      * @throws Exception if dialog dispatch fails.
      */
+    @Override
     @AgiTool("Opens the native NetBeans Git Commit dialog on the UI with pre-filled message and selected files.")
     public String gitOpenCommitDialog(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -682,6 +806,7 @@ public class NbVCS extends AbstractVCS {
      * @return Confirmation message of push result.
      * @throws Exception if push fails.
      */
+    @Override
     @AgiTool("Pushes committed revisions to a remote Git repository.")
     public String gitPush(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -739,6 +864,7 @@ public class NbVCS extends AbstractVCS {
      * @return Markdown summary of fetched updates.
      * @throws Exception if fetch fails.
      */
+    @Override
     @AgiTool("Fetches updates from a remote Git repository into local tracking branches without modifying working files.")
     public String gitFetch(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -799,6 +925,7 @@ public class NbVCS extends AbstractVCS {
      * @return Markdown table of all branches, their active state, and commit hash.
      * @throws Exception if listing branches fails.
      */
+    @Override
     @AgiTool(value = "Lists local and remote branches in a Git repository.", permission = ToolPermission.APPROVE_ALWAYS)
     public String gitBranches(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -853,6 +980,7 @@ public class NbVCS extends AbstractVCS {
      * @return Markdown table of commit revisions, authors, dates, and messages.
      * @throws Exception if retrieving log fails.
      */
+    @Override
     @AgiTool(value = "Retrieves the commit history log for a Git repository, branch, or revision.", permission = ToolPermission.APPROVE_ALWAYS)
     public String gitLog(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -928,6 +1056,7 @@ public class NbVCS extends AbstractVCS {
      * @return Unified diff output as text.
      * @throws Exception if diff generation fails.
      */
+    @Override
     @AgiTool(value = "Generates a Git diff between two branches or revisions, optionally filtered to a specific file.", permission = ToolPermission.APPROVE_ALWAYS)
     public String gitDiff(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -1027,6 +1156,7 @@ public class NbVCS extends AbstractVCS {
      * @return The raw text content of the file at that revision.
      * @throws Exception if reading the file fails.
      */
+    @Override
     @AgiTool(value = "Reads and returns the content of a file from a specific Git branch or revision without switching branches.", permission = ToolPermission.APPROVE_ALWAYS)
     public String gitShow(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -1055,6 +1185,7 @@ public class NbVCS extends AbstractVCS {
      * @return Markdown summary of fetch updates and merge outcome.
      * @throws Exception if pull or merge fails.
      */
+    @Override
     @AgiTool("Pulls changes from a remote Git repository into the current active branch (fetch and merge).")
     public String gitPull(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -1188,6 +1319,7 @@ public class NbVCS extends AbstractVCS {
      * @return Confirmation message of the checkout operation.
      * @throws Exception if checkout fails or working tree has uncommitted conflicts.
      */
+    @Override
     @AgiTool("Checks out a Git branch or revision, optionally creating the branch if missing.")
     public String gitCheckout(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -1233,6 +1365,7 @@ public class NbVCS extends AbstractVCS {
      * @return Confirmation message of branch creation.
      * @throws Exception if branch creation fails.
      */
+    @Override
     @AgiTool("Creates a new Git branch at a specified revision or current HEAD.")
     public String gitCreateBranch(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -1268,6 +1401,7 @@ public class NbVCS extends AbstractVCS {
      * @return Confirmation message of branch deletion.
      * @throws Exception if branch deletion fails.
      */
+    @Override
     @AgiTool("Deletes a local Git branch.")
     public String gitDeleteBranch(
             @AgiToolParam(value = "Path of the repository or project directory.", rendererId = "path") String repoPath,
@@ -1304,6 +1438,7 @@ public class NbVCS extends AbstractVCS {
      * @return Formatted Markdown table containing line numbers, commit hashes, authors, dates, and line contents.
      * @throws Exception if blame retrieval fails.
      */
+    @Override
     @AgiTool(value = "Retrieves line-by-line authorship and commit history (Git Blame) for a file.", permission = ToolPermission.APPROVE_ALWAYS)
     public String gitBlame(
             @AgiToolParam(value = "The absolute path of the file to inspect.", rendererId = "path") String filePath,
@@ -1391,6 +1526,7 @@ public class NbVCS extends AbstractVCS {
      * @param path The directory path to check.
      * @return true if the directory is a repository root.
      */
+    @Override
     public boolean isRepoRoot(String path) {
         if (path == null || path.isBlank()) {
             return false;
@@ -1412,6 +1548,7 @@ public class NbVCS extends AbstractVCS {
      * @return Structured Markdown overview of the repository state, or null if unmanaged.
      * @throws Exception if repository querying fails.
      */
+    @Override
     public String getRepositoryOverview(String repoPath) throws Exception {
         File target = resolveFileOrDirectory(repoPath);
         VersioningSystem vs = VersioningSupport.getOwner(target);
@@ -1442,13 +1579,58 @@ public class NbVCS extends AbstractVCS {
                         ? active.getTrackedBranch().getName()
                         : null;
 
-                sb.append("## Live Version Control: Git [Branch: `").append(activeBranch).append("`");
+                int aheadCount = 0;
+                int behindCount = 0;
+                if (active != null && active.getTrackedBranch() != null && tracking != null) {
+                    if (Objects.equals(active.getId(), active.getTrackedBranch().getId())) {
+                        aheadCount = 0;
+                        behindCount = 0;
+                    } else {
+                        try {
+                            SearchCriteria aheadCrit = new SearchCriteria();
+                            aheadCrit.setRevisionFrom(tracking);
+                            aheadCrit.setRevisionTo(active.getName());
+                            GitRevisionInfo[] ahead = client.log(aheadCrit, false, monitor);
+                            aheadCount = (ahead != null && ahead.length > 1) ? ahead.length - 1 : (ahead != null && ahead.length == 1 && !ahead[0].getRevision().equals(active.getTrackedBranch().getId()) ? 1 : 0);
+
+                            SearchCriteria behindCrit = new SearchCriteria();
+                            behindCrit.setRevisionFrom(active.getName());
+                            behindCrit.setRevisionTo(tracking);
+                            GitRevisionInfo[] behind = client.log(behindCrit, false, monitor);
+                            behindCount = (behind != null && behind.length > 1) ? behind.length - 1 : (behind != null && behind.length == 1 && !behind[0].getRevision().equals(active.getId()) ? 1 : 0);
+                        } catch (Exception ex) {
+                            log.debug("Could not calculate ahead/behind commit counts: {}", ex.getMessage());
+                        }
+                    }
+                }
+
+                sb.append("## Live Version Control: Git [Branch: `").append(activeBranch);
+                if (aheadCount > 0) {
+                    sb.append(" ↑").append(aheadCount);
+                }
+                if (behindCount > 0) {
+                    sb.append(" ↓").append(behindCount);
+                }
+                sb.append("`");
                 if (tracking != null) {
                     sb.append(" (tracks `").append(tracking).append("`)");
                 }
                 sb.append("]\n");
                 sb.append("> [!NOTE]\n");
                 sb.append("> This is the live repository status generated JIT for this turn. Do not call `VCS.gitStatus` to re-query.\n\n");
+                if (aheadCount > 0 || behindCount > 0) {
+                    sb.append("  - **Sync Status**: ");
+                    if (aheadCount > 0) {
+                        sb.append(aheadCount).append(" commit(s) ahead of upstream (to push: ↑").append(aheadCount).append(")");
+                    }
+                    if (behindCount > 0) {
+                        if (aheadCount > 0) {
+                            sb.append(", ");
+                        }
+                        sb.append(behindCount).append(" commit(s) behind upstream (to pull: ↓").append(behindCount).append(")");
+                    }
+                    sb.append("\n");
+                }
 
                 Map<String, GitRemoteConfig> remotes = client.getRemotes(monitor);
                 if (!remotes.isEmpty()) {

@@ -39,8 +39,9 @@ import lombok.extern.slf4j.Slf4j;
 import uno.anahata.asi.AbstractAsiContainer;
 import uno.anahata.asi.agi.Agi;
 import uno.anahata.asi.agi.AgiConfig;
-import uno.anahata.asi.agi.context.ContextPosition;
 import uno.anahata.asi.agi.context.ContextProvider;
+import uno.anahata.asi.agi.context.PromptZonePreference;
+import uno.anahata.asi.agi.resource.ResourceRole;
 import uno.anahata.asi.internal.SystemPropertiesUtils;
 import uno.anahata.asi.agi.message.RagMessage;
 import uno.anahata.asi.agi.resource.RefreshPolicy;
@@ -139,7 +140,8 @@ public class Java extends AnahataToolkit {
         registerParentFirstClass(ResourceManager.class);
         registerParentFirstClass(Resource.class);
         registerParentFirstClass(RefreshPolicy.class);
-        registerParentFirstClass(ContextPosition.class);
+        registerParentFirstClass(ResourceRole.class);
+        registerParentFirstClass(PromptZonePreference.class);
         registerParentFirstClass(ResourceView.class);
         registerParentFirstClass(AbstractResourceView.class);
         registerParentFirstClass(TextView.class);
@@ -1654,6 +1656,8 @@ public class Java extends AnahataToolkit {
             totalBytecodeBytes += agiClass.getTotalBytecodeSize();
         }
 
+        propertyChangeSupport.firePropertyChange("childrenProviders", null, getChildrenProviders());
+
         if (extraClassPath != null && !extraClassPath.isBlank()) {
             getOrCreateAgiClassLoader().addExtraClassPath(extraClassPath);
         }
@@ -1779,6 +1783,7 @@ public class Java extends AnahataToolkit {
 
         log("Removed " + removed.size() + " classes. Resetting AgiClassLoader to unload purged classes from JVM metaspace.");
         resetAgiClassLoader();
+        propertyChangeSupport.firePropertyChange("childrenProviders", null, getChildrenProviders());
 
         return "Removed " + removed.size() + " classes: " + removed + ". Remaining active classes: " + agiCompiledClasses.keySet();
     }
@@ -1794,6 +1799,7 @@ public class Java extends AnahataToolkit {
         agiCompiledClasses.clear();
         log("Cleared all " + count + " compiled classes. Resetting AgiClassLoader.");
         resetAgiClassLoader();
+        propertyChangeSupport.firePropertyChange("childrenProviders", null, getChildrenProviders());
         return "Cleared all " + count + " in-memory compiled classes from active AGI registry.";
     }
 }

@@ -39,8 +39,10 @@ import uno.anahata.asi.ollama.OllamaAiProvider;
 import uno.anahata.asi.openrouter.OpenRouterAiProvider;
 import uno.anahata.asi.openai.OpenAiResponsesProvider;
 import uno.anahata.asi.openai.compatible.OpenAiChatCompletionsProvider;
+import uno.anahata.asi.agi.resource.DirectoryTreeContextProvider;
 import uno.anahata.asi.swing.agi.AgiPanel;
 import uno.anahata.asi.swing.agi.context.ContextProviderUiRegistry;
+import uno.anahata.asi.swing.agi.context.DirectoryTreeContextProviderUI;
 import uno.anahata.asi.swing.agi.message.part.tool.param.AgiClassSourceParameterRenderer;
 import uno.anahata.asi.swing.agi.message.part.tool.param.FullTextFileCreateRenderer;
 import uno.anahata.asi.swing.agi.message.part.tool.param.ParameterRendererFactory;
@@ -62,7 +64,6 @@ import uno.anahata.asi.swing.provider.OllamaAiProviderPanel;
 import uno.anahata.asi.swing.provider.OpenAiChatCompletionsProviderPanel;
 import uno.anahata.asi.swing.provider.OpenAiResponsesProviderPanel;
 import uno.anahata.asi.swing.settings.AsiContainerSettingsFrame;
-import uno.anahata.asi.swing.toolkit.radio.RadioRenderer;
 import uno.anahata.asi.swing.toolkit.radio.RadioUI;
 import uno.anahata.asi.swing.toolkit.render.ToolkitUiRegistry;
 import uno.anahata.asi.toolkit.java.AgiClassSource;
@@ -85,6 +86,9 @@ import uno.anahata.asi.yam.tools.Radio;
 public abstract class AbstractSwingAsiContainer extends AbstractAsiContainer {
 
     static {
+        // Context Provider UIs
+        ContextProviderUiRegistry.getInstance().register(DirectoryTreeContextProvider.class, new DirectoryTreeContextProviderUI());
+
         //Legengary Radio toolkit
         ToolkitUiRegistry.getInstance().register(Radio.class, new RadioUI());
 
@@ -141,6 +145,7 @@ public abstract class AbstractSwingAsiContainer extends AbstractAsiContainer {
      * Constructs a new Swing ASI container.
      *
      * @param hostApplicationId The unique ID of the host application.
+     * @throws IOException If initializing directories fails.
      */
     public AbstractSwingAsiContainer(String hostApplicationId) throws IOException {
         super(hostApplicationId);
@@ -482,9 +487,10 @@ public abstract class AbstractSwingAsiContainer extends AbstractAsiContainer {
      * @param mimeType The normalized MIME type (e.g. {@code "video/mp4"}).
      * @param displayName An optional human-readable display or file name.
      * @param sourceUri An optional source URI on disk or remote network.
+     * @param agiPanel The parent AgiPanel providing session and configuration context.
      * @return A host-provided {@link MediaViewerComponent}, or {@code null} to use default rendering.
      */
-    public MediaViewerComponent createHostMediaViewer(byte[] data, String mimeType, String displayName, URI sourceUri, AgiPanel agiPanel) {
+    public MediaViewerComponent createHostMediaViewer(byte[] data, String mimeType, String displayName, URI sourceUri, uno.anahata.asi.swing.agi.AgiPanel agiPanel) {
         return null;
     }
 

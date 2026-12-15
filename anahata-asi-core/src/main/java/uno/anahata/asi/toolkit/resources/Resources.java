@@ -1,5 +1,8 @@
 package uno.anahata.asi.toolkit.resources;
 
+import uno.anahata.asi.agi.provider.MediaProcessingMode;
+import uno.anahata.asi.agi.provider.MediaResolution;
+import uno.anahata.asi.agi.resource.view.MediaView;
 import uno.anahata.asi.agi.resource.view.TextViewportSettings;
 import uno.anahata.asi.agi.resource.view.TextView;
 import uno.anahata.asi.agi.resource.handle.ResourceHandle;
@@ -15,8 +18,10 @@ import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import uno.anahata.asi.agi.tool.AgiToolException;
 import uno.anahata.asi.agi.tool.AnahataToolkit;
+import uno.anahata.asi.agi.resource.RefreshPolicy;
 import uno.anahata.asi.agi.resource.Resource;
 import uno.anahata.asi.agi.resource.ResourceManager;
+import uno.anahata.asi.agi.resource.DirectoryTreeContextProvider;
 import uno.anahata.asi.agi.tool.ToolPermission;
 import uno.anahata.asi.toolkit.resources.text.FullTextFileCreate;
 import uno.anahata.asi.toolkit.resources.text.FullTextResourceUpdate;
@@ -52,11 +57,11 @@ public class Resources extends AnahataToolkit {
     public List<String> getSystemInstructions() throws Exception {
         return Collections.singletonList(
                 "**Resources Toolkit**:\n"
-                + "In The Anahata ASI platform, resources can be local or remote, and they have a ContextPosition attribute that can take the following values:\n"
-                + "\tSYSTEM_INSTRUCTIONS: They are loaded directly into the system instructions (only the user or the platform can do this).\n"
-                + "\tPROMPT_AUGMENTATION: Their are included on the RAG message.\n"
-                + "Regardless of the position, resources are always preceeded by a beautiful header containing all the metadata about the resource and they can "
-                + "be updated regarless of the position for as long as they are 'writable'. You don't need to re-load a resource positioned as SYSTEM_INSTRUCTIONS "
+                + "In the Anahata ASI platform, resources can be local or remote, and they have a ResourceRole attribute that can take the following values:\n"
+                + "\tSYSTEM_INSTRUCTION: They are loaded directly into the system instructions (e.g. anahata.md project guidelines).\n"
+                + "\tWORKSPACE_CONTEXT: They are included in the prompt as workspace context, with prompt positioning governed by PromptZonePreference (AUTO, BEFORE_HISTORY, or AFTER_HISTORY).\n"
+                + "Regardless of the role or zone, resources are always preceded by a metadata header containing all attributes (uuid, lastModified, uri, mime, writable) and they can "
+                + "be updated regardless of the role for as long as they are 'writable'. You don't need to reload a resource with SYSTEM_INSTRUCTION role "
                 + "to make updates to it. All you need is the uuid and the lastModified timestamp.\n\n "
                 + "*\nVery important rules for working with resources:*\n"
                 + "1. **Context Integrity**: You can only modify resources currently in context and only the ones that are 'providing' and only if you have that part of the resource visible in the viewport. Always use the `lastModified` timestamp from the resource header in the RAG message. This applies to all tools that modify resources **Do not rely on your internal memory of the previous successful edit**\n"
@@ -67,7 +72,8 @@ public class Resources extends AnahataToolkit {
                 + "5. **Your risponsability**: You are risponsible for managing what resources are in context, if the user wants to switch task or there is not enough context window left, it is your risponsability to set them to not providing (if you think you may need them later) or to unload the from context all together (unless instructed by the user to keep them in context). A true ASI can hold infinite sessions without burning input tokens with resources that are not longer relevant.\n"
                 + "6. **Using the Resources toolkit for coding java**: If you are going to use findAndReplaceInTextResource for coding java, always make sure that you include an extra replacement for any neccesary imports regardless of wether other toolktis can add imports, avoid fqns in class members whenever you can.\n"
                 + "7. **Exact Whitespace Matching**: The `target` string must be an EXACT, byte-for-byte substring of the file. You must perfectly reconstruct the original indentation (tabs/spaces) and trailing whitespace. Ensure you strip the line numbers and pipe separators (e.g., `  12 | `) exactly.\n"
-                + "8. **Multi-File Batching**: You can propose multiple tool calls in a single turn modifying different resources simultaneously (batching edits across distinct files in a single turn is encouraged!). You only cannot call an update tool twice on the exact same resource in the same turn due to optimistic locking."
+                + "8. **Multi-File Batching**: You can propose multiple tool calls in a single turn modifying different resources simultaneously (batching edits across distinct files in a single turn is encouraged!). You only cannot call an update tool twice on the exact same resource in the same turn due to optimistic locking.\n"
+                + "9. **Live Directory Trees**: A directory tree loaded via `loadDirectoryTree` is registered as a live, depth-bounded `ContextProvider`. It automatically traverses the filesystem and refreshes its Markdown tree in the RAG message on EVERY single turn! Never call `loadDirectoryTree` again to check for new, updated, or deleted files in an already registered directory. Use `updateDirectoryTree` if you need to adjust recursion depth or glob filters, or `unloadDirectoryTree` to remove it."
         /*+ "5. **Resources.editTextResource tool**: This is not a git style tool that requires surrounding anchor lines. It is a strict, surgical 1-based line number tool with optimistic locking validation for text resources loaded with includeLineNumbers=true."
                         + " The UI for this tool shows the user a rich graphical diff visualizer with the edits you intend to make to the text resource and overlays comic-style annotations with the reasons for your edits on the right hand side of the diff viewer. "
                         + "\n\tUse this tool **paying careful attention to the line numbers in the RAG message** and use it in a **user-oriented way** choosing the appropiate type of edit (insert / replace / delete) for each logical change you intend to make."
@@ -100,13 +106,19 @@ public class Resources extends AnahataToolkit {
      *
      * @param uriStrings The URIs to load.
      * @param initialSettings Optional initial viewport configuration.
+     * @param refreshPolicy Optional refresh policy (LIVE or SNAPSHOT). Defaults to LIVE.
+     * @param mediaResolution Optional media resolution override for visual media resources.
+     * @param mediaProcessingMode Optional video processing mode for video resources.
      * @return The list of unique resource identifiers.
      * @throws Exception if loading fails.
      */
     @AgiTool(value = "Loads multiple resources into the context by their URIs.", permission = ToolPermission.APPROVE_ALWAYS)
     public List<String> loadResources(
             @AgiToolParam(value = "The full URIs of the resources.", rendererId = "uri") List<String> uriStrings,
-            @AgiToolParam(value = "Initial viewport settings for text resources. If not provided, it uses the system default viewport (0-128K chars, 1024 chars col width incluedLines=true)", required = false) TextViewportSettings initialSettings) throws Exception {
+            @AgiToolParam(value = "Initial viewport settings for text resources. If not provided, it uses the system default viewport (0-128K chars, 1024 chars col width incluedLines=true)", required = false) TextViewportSettings initialSettings,
+            @AgiToolParam(value = "Optional refresh policy for loaded resources (LIVE or SNAPSHOT). If not provided, defaults to LIVE.", required = false) RefreshPolicy refreshPolicy,
+            @AgiToolParam(value = "Optional media resolution override for visual media resources (images, PDFs, videos). If not provided, inherits session default.", required = false) MediaResolution mediaResolution,
+            @AgiToolParam(value = "Optional video processing mode for video media resources. If not provided, inherits session default.", required = false) MediaProcessingMode mediaProcessingMode) throws Exception {
 
         List<Resource> toRegister = new ArrayList<>();
         List<String> toSetProvidingToTrue = new ArrayList<>();
@@ -122,6 +134,17 @@ public class Resources extends AnahataToolkit {
                     log("  Updating viewport for already registered resource with given Viewport settings for " + existing.get().getName());
                     tv.getViewport().setSettings(initialSettings.copy());
                 } 
+                if (refreshPolicy != null) {
+                    existing.get().setRefreshPolicy(refreshPolicy);
+                }
+                if (existing.get().getView() instanceof MediaView mv) {
+                    if (mediaResolution != null) {
+                        mv.setMediaResolution(mediaResolution);
+                    }
+                    if (mediaProcessingMode != null) {
+                        mv.setMediaProcessingMode(mediaProcessingMode);
+                    }
+                }
                 if (!existing.get().isProviding()) {
                     log("  Updating providing state to true for already registered resource");
                     toSetProvidingToTrue.add(existing.get().getId());
@@ -139,8 +162,19 @@ public class Resources extends AnahataToolkit {
             }
             log("Created handle " + handle);
             Resource resource = new Resource(handle);
-            if (initialSettings != null) {
+            if (refreshPolicy != null) {
+                resource.setRefreshPolicy(refreshPolicy);
+            }
+            if (initialSettings != null && handle.isTextual()) {
                 resource.setView(new TextView(resource, initialSettings.copy()));
+            }
+            if (resource.getView() instanceof MediaView mv) {
+                if (mediaResolution != null) {
+                    mv.setMediaResolution(mediaResolution);
+                }
+                if (mediaProcessingMode != null) {
+                    mv.setMediaProcessingMode(mediaProcessingMode);
+                }
             }
 
             toRegister.add(resource);
@@ -177,6 +211,34 @@ public class Resources extends AnahataToolkit {
             log("Updated viewport for: " + res.getName());
         } else {
             throw new AgiToolException("Resource not found or not textual: " + resourceId);
+        }
+    }
+
+    /**
+     * Updates the media resolution and video processing mode for a binary media resource in context.
+     *
+     * @param resourceId The UUID of the media resource.
+     * @param mediaResolution Optional new media resolution override, or null to inherit from session default.
+     * @param mediaProcessingMode Optional new video processing mode override, or null to inherit from session default.
+     * @return Confirmation message of updated settings.
+     * @throws Exception if resource is not found or not a media view.
+     */
+    @AgiTool("Updates the media resolution and video processing mode for a binary media resource in context.")
+    public String updateMediaSettings(
+            @AgiToolParam(value = "The unique resource identifier.", rendererId = "resource") String resourceId,
+            @AgiToolParam(value = "The new media resolution, or null to inherit from session default.", required = false) MediaResolution mediaResolution,
+            @AgiToolParam(value = "The new video processing mode, or null to inherit from session default.", required = false) MediaProcessingMode mediaProcessingMode) throws Exception {
+        Resource res = getAgi().getResourceManager().getResources().get(resourceId);
+        if (res != null && res.getView() instanceof MediaView mv) {
+            mv.setMediaResolution(mediaResolution);
+            mv.setMediaProcessingMode(mediaProcessingMode);
+            mv.markDirty();
+            log("Updated media settings for " + res.getName() + " [resolution=" + mediaResolution + ", mode=" + mediaProcessingMode + "]");
+            return "Updated media settings for '" + res.getName() + "' (resolution: "
+                    + (mediaResolution != null ? mediaResolution.name() : "Inherit from RequestConfig")
+                    + ", video mode: " + (mediaProcessingMode != null ? mediaProcessingMode.name() : "Inherit from RequestConfig") + ")";
+        } else {
+            throw new AgiToolException("Resource not found or not binary media: " + resourceId);
         }
     }
 
@@ -287,6 +349,68 @@ public class Resources extends AnahataToolkit {
                 error("Resource not found: " + id);
             }
         }
+    }
+
+    /**
+     * Loads a live directory tree into the context as a context provider.
+     *
+     * @param directoryPath The absolute path of the directory to load.
+     * @param maxDepth The maximum depth of directory recursion. Defaults to 6 if null or {@code <= 0}.
+     * @param globFilter An optional file glob filter (e.g. '*.pdf' or '*.{java,xml}').
+     * @return Confirmation message with the loaded tree ID.
+     * @throws Exception if the path is not an existing directory.
+     */
+    @AgiTool("Loads a live directory tree into the context as a context provider. Traverses the directory up to maxDepth and renders files, symlinks, and sizes. CRITICAL: Automatically updates and refreshes on EVERY single turn! Never re-call this tool to check for file changes in an already registered directory.")
+    public String loadDirectoryTree(
+            @AgiToolParam("The absolute path of the directory to load.") String directoryPath,
+            @AgiToolParam(value = "The maximum depth of directory recursion. Defaults to 6.", required = false) Integer maxDepth,
+            @AgiToolParam(value = "An optional file glob filter (e.g. '*.pdf' or '*.{java,xml}').", required = false) String globFilter) throws Exception {
+        Path path = Paths.get(directoryPath);
+        if (!Files.isDirectory(path)) {
+            throw new AgiToolException("Specified path is not an existing directory: " + directoryPath);
+        }
+        DirectoryTreeContextProvider tree = getAgi().getResourceManager().registerDirectoryTree(path, maxDepth != null ? maxDepth : 6, globFilter);
+        log("Registered directory tree: " + tree.getName() + " for path: " + tree.getRootPath());
+        return "Directory tree loaded into context: " + tree.getName() + " (ID: " + tree.getFullyQualifiedId() + ", Max Depth: " + tree.getMaxDepth() + ")";
+    }
+
+    /**
+     * Updates an existing directory tree's max depth or glob filter without unloading it.
+     *
+     * @param directoryPath The absolute path of the registered directory tree to update.
+     * @param maxDepth The new maximum depth of directory recursion, or null to leave unchanged.
+     * @param globFilter The new file glob filter, or null to leave unchanged.
+     * @return Confirmation message with updated settings.
+     * @throws Exception if no directory tree is registered for the path.
+     */
+    @AgiTool("Updates an existing directory tree's max depth or glob filter without unloading it.")
+    public String updateDirectoryTree(
+            @AgiToolParam("The absolute path of the registered directory tree to update.") String directoryPath,
+            @AgiToolParam(value = "The new maximum depth of directory recursion, or null to leave unchanged.", required = false) Integer maxDepth,
+            @AgiToolParam(value = "The new file glob filter, or null to leave unchanged.", required = false) String globFilter) throws Exception {
+        Path path = Paths.get(directoryPath);
+        DirectoryTreeContextProvider tree = getAgi().getResourceManager().updateDirectoryTree(path, maxDepth, globFilter);
+        log("Updated directory tree: " + tree.getName() + " [maxDepth=" + tree.getMaxDepth() + ", globFilter=" + tree.getGlobFilter() + "]");
+        return "Directory tree updated: " + tree.getName() + " (Max Depth: " + tree.getMaxDepth() + ", Glob Filter: " + tree.getGlobFilter() + ")";
+    }
+
+    /**
+     * Unloads a directory tree context provider from the session context.
+     *
+     * @param directoryPath The absolute path of the registered directory tree to unload.
+     * @return Confirmation message.
+     * @throws Exception if no directory tree is registered for the path.
+     */
+    @AgiTool("Unloads a directory tree context provider from the session context.")
+    public String unloadDirectoryTree(
+            @AgiToolParam("The absolute path of the registered directory tree to unload.") String directoryPath) throws Exception {
+        Path path = Paths.get(directoryPath);
+        DirectoryTreeContextProvider removed = getAgi().getResourceManager().unregisterDirectoryTree(path);
+        if (removed == null) {
+            throw new AgiToolException("No directory tree registered for path: " + directoryPath);
+        }
+        log("Unloaded directory tree: " + removed.getName());
+        return "Directory tree unloaded from context: " + removed.getName() + " (" + directoryPath + ")";
     }
 
     /**

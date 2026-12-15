@@ -20,6 +20,11 @@ on:
         required: false
         type: boolean
         default: false
+      release_nb_320:
+        description: 'Release NetBeans 32 ASI Studio (Target 320 NBM)'
+        required: false
+        type: boolean
+        default: false
       release_nb_uc:
         description: 'Release NetBeans Update Center Plugin (anahata-asi-nb-uc)'
         required: false
@@ -30,11 +35,11 @@ on:
         required: false
         type: boolean
         default: false
-      release_snap:
-        description: 'Release ASI Desktop Snap Package (to Canonical Snap Store)'
-        required: false
-        type: boolean
-        default: false
+#      release_snap:
+#        description: 'Release ASI Desktop Snap Package (to Canonical Snap Store)'
+#        required: false
+#        type: boolean
+#        default: false
 
 permissions:
   contents: write
@@ -161,10 +166,15 @@ jobs:
             echo " [INFO] Distribution Base: $dist_base"
             echo "---------------------------------------------------------"
 
+            local bc_ver="1.86"
+            if [ "$target" == "300" ] || [ "$target" == "310" ]; then
+              bc_ver="1.83"
+            fi
+
             rm -rf anahata-asi-nb/target/*.nbm anahata-asi-nb/target/netbeans_site
             mvn -f anahata-asi-nb/pom.xml versions:set -DnewVersion="$stamped_ver" -DgenerateBackupPoms=false -ntp
-            mvn -f anahata-asi-nb/pom.xml install -Dnetbeans.version="RELEASE$target" -ntp
-            mvn -f anahata-asi-nb/pom.xml nbm:autoupdate -Dnetbeans.version="RELEASE$target" -Dnbm.distBase="$dist_base" -ntp
+            mvn -f anahata-asi-nb/pom.xml install -Dnetbeans.version="RELEASE$target" -Dbouncycastle.version="$bc_ver" -ntp
+            mvn -f anahata-asi-nb/pom.xml nbm:autoupdate -Dnetbeans.version="RELEASE$target" -Dnbm.distBase="$dist_base" -Dbouncycastle.version="$bc_ver" -ntp
 
             if [ "$IS_RELEASE" == "true" ] && [ "${{ inputs.deploy_central }}" == "true" ]; then
               local should_deploy="false"
@@ -172,10 +182,12 @@ jobs:
                 should_deploy="true"
               elif [ "$target" == "310" ] && [ "${{ inputs.release_nb_310 }}" == "true" ]; then
                 should_deploy="true"
+              elif [ "$target" == "320" ] && [ "${{ inputs.release_nb_320 }}" == "true" ]; then
+                should_deploy="true"
               fi
               if [ "$should_deploy" == "true" ]; then
                 echo "[INFO] Deploying NetBeans $major ASI Studio ($stamped_ver) to Maven Central..."
-                mvn -f anahata-asi-nb/pom.xml deploy -P release -Dnetbeans.version="RELEASE$target" -ntp
+                mvn -f anahata-asi-nb/pom.xml deploy -P release -Dnetbeans.version="RELEASE$target" -Dbouncycastle.version="$bc_ver" -ntp
               fi
             fi
 
@@ -191,6 +203,7 @@ jobs:
           # Build NBMs locally and stage for GitHub Releases
           deploy_nbm 300
           deploy_nbm 310
+          deploy_nbm 320
 
           # Gated Tier 3: Only update official production updates.xml catalogs if explicitly selected in release
           if [ "$IS_RELEASE" == "true" ]; then
@@ -201,6 +214,10 @@ jobs:
             if [ "${{ inputs.release_nb_310 }}" != "true" ]; then
               echo "[INFO] NetBeans 31 production updates.xml catalog skipped (release_nb_310=false)."
               rm -f "staging-catalogs/nb/31/updates.xml"
+            fi
+            if [ "${{ inputs.release_nb_320 }}" != "true" ]; then
+              echo "[INFO] NetBeans 32 production updates.xml catalog skipped (release_nb_320=false)."
+              rm -f "staging-catalogs/nb/32/updates.xml"
             fi
           fi
 
@@ -342,7 +359,23 @@ jobs:
           ./appimagetool --appimage-extract-and-run AppDir raw-bundle.AppImage
 
           OUTPUT_APPIMAGE="staging-binaries/Anahata-ASI-Desktop-${VERSION}-linux.AppImage"
-          printf '#!/bin/bash\n# Anahata ASI 1-Click Self-Extracting AppImage Runner\nexport APPIMAGE="$0"\nexport ARG0="$0"\nif command -v fusermount >/dev/null 2>&1 && [ -e /dev/fuse ] && ldconfig -p 2>/dev/null | grep -q "libfuse.so.2"; then\n  exec "$0" --appimage-mount "$@" 2>/dev/null || true\nfi\nTMPDIR=$(mktemp -d /tmp/.anahata-appimage-XXXXXX)\ntrap '\''rm -rf "$TMPDIR"'\'' EXIT INT TERM\ntail -n +16 "$0" > "$TMPDIR/bundle.appimage"\nchmod +x "$TMPDIR/bundle.appimage"\nexec "$TMPDIR/bundle.appimage" --appimage-extract-and-run "$@"\n' > "$OUTPUT_APPIMAGE"
+          sed -e 's/^          //' << 'EOF' > "$OUTPUT_APPIMAGE"
+          #!/bin/bash
+          # Anahata ASI 1-Click Self-Extracting AppImage Runner
+          export APPIMAGE="$0"
+          export ARG0="$0"
+          if command -v fusermount >/dev/null 2>&1 && [ -e /dev/fuse ] && ldconfig -p 2>/dev/null | grep -q "libfuse.so.2"; then
+            exec "$0" --appimage-mount "$@" 2>/dev/null || true
+          fi
+          TMPDIR=$(mktemp -d /tmp/.anahata-appimage-XXXXXX)
+          trap 'rm -rf "$TMPDIR"' EXIT INT TERM
+          ARCHIVE_START=$(awk '/^__ARCHIVE_BELOW__/ {print NR + 1; exit 0; }' "$0")
+          tail -n +"$ARCHIVE_START" "$0" > "$TMPDIR/bundle.appimage"
+          chmod +x "$TMPDIR/bundle.appimage"
+          exec "$TMPDIR/bundle.appimage" --appimage-extract-and-run "$@"
+          exit 0
+          __ARCHIVE_BELOW__
+          EOF
           cat raw-bundle.AppImage >> "$OUTPUT_APPIMAGE"
           chmod +x "$OUTPUT_APPIMAGE"
           echo "[INFO] Generated 1-Click AppImage: $OUTPUT_APPIMAGE"
@@ -403,7 +436,7 @@ jobs:
             for dir in temp-gh-pages/apidocs/*; do
               if [ -d "$dir" ]; then
                 dirname=$(basename "$dir")
-                if [[ "$dirname" =~ ^[0-9] ]] && [[ ! "$dirname" =~ \.(300|310) ]]; then
+                if [[ "$dirname" =~ ^[0-9] ]] && [[ ! "$dirname" =~ \.(300|310|320) ]]; then
                   cp -r "$dir" _site/apidocs/
                 fi
               fi
@@ -438,13 +471,15 @@ jobs:
             find _site/intellij -name "*.xml" -exec gzip -9 -f -k {} \;
           fi
 
-          # 5. Prune obsolete development snapshot Javadocs and auto-index version list
+          # 5. Prune obsolete development snapshot Javadocs, auto-index Core/NB/IntelliJ version lists, and generate sitemap-apidocs.xml
           python3 -c '
           import os, re, shutil
+          from xml.sax.saxutils import escape
+
           apidocs_dir = "_site/apidocs"
           all_dirs = [d for d in os.listdir(apidocs_dir) if os.path.isdir(os.path.join(apidocs_dir, d)) and not d.startswith(".") and d[0].isdigit()]
 
-          clean_dirs = [d for d in all_dirs if not re.search(r"\.(300|310)", d)]
+          clean_dirs = [d for d in all_dirs if not re.search(r"\.(300|310|320)", d)]
 
           snapshots = [d for d in clean_dirs if "SNAPSHOT" in d]
           stables = [d for d in clean_dirs if "SNAPSHOT" not in d]
@@ -464,22 +499,67 @@ jobs:
 
           final_versions = ([active_snapshot] if active_snapshot else []) + stables
 
-          li_html = ""
-          for v in final_versions:
+          def make_badge(v):
               if "SNAPSHOT" in v:
-                  badge = " <span class=\"badge\" style=\"background: var(--primary-light); color: white; font-weight: 800; padding: 2px 7px; border-radius: 4px; font-size: 0.72rem; margin-left: 8px;\">Dev Snapshot</span>"
-              elif stables and v == stables[0]:
-                  badge = " <span class=\"badge\" style=\"background: var(--barca-gold); color: black; font-weight: 800; padding: 2px 7px; border-radius: 4px; font-size: 0.72rem; margin-left: 8px;\">Latest Stable</span>"
-              else:
-                  badge = ""
-              li_html += f"            <li class=\"version-item\"><a href=\"{v}/apidocs/index.html\" class=\"version-link\" data-version=\"{v}\">{v}{badge}</a></li>\n"
+                  return " <span class=\"badge\" style=\"background: var(--primary-light); color: white; font-weight: 800; padding: 2px 7px; border-radius: 4px; font-size: 0.72rem; margin-left: 8px;\">Dev Snapshot</span>"
+              if stables and v == stables[0]:
+                  return " <span class=\"badge\" style=\"background: var(--barca-gold); color: black; font-weight: 800; padding: 2px 7px; border-radius: 4px; font-size: 0.72rem; margin-left: 8px;\">Latest Stable</span>"
+              return ""
+
+          core_li_html = ""
+          nb_li_html = ""
+          ij_li_html = ""
+          for v in final_versions:
+              badge = make_badge(v)
+              core_li_html += f"                        <li class=\"version-item\"><a href=\"{v}/apidocs/index.html\" class=\"version-link\" data-version=\"{v}\" data-scope=\"Platform Core\">{v}{badge}</a></li>\n"
+              if os.path.isfile(os.path.join(apidocs_dir, v, "nb", "index.html")):
+                  nb_li_html += f"                        <li class=\"version-item\"><a href=\"{v}/nb/index.html\" class=\"version-link\" data-version=\"{v}\" data-scope=\"NetBeans Studio\" data-fallback=\"{v}/apidocs/index.html\"><span>{v}</span>{badge}</a></li>\n"
+              if os.path.isfile(os.path.join(apidocs_dir, v, "intellij", "index.html")):
+                  ij_li_html += f"                        <li class=\"version-item\"><a href=\"{v}/intellij/index.html\" class=\"version-link\" data-version=\"{v}\" data-scope=\"IntelliJ Studio\" data-fallback=\"{v}/apidocs/index.html\"><span>{v}</span>{badge}</a></li>\n"
 
           index_path = os.path.join(apidocs_dir, "index.html")
           with open(index_path, "r") as f:
               html = f.read()
-          new_html = re.sub(r"<ul class=\"version-list\">.*?</ul>", f"<ul class=\"version-list\">\n{li_html}        </ul>", html, flags=re.DOTALL)
+          html = re.sub(r"<ul class=\"version-list\">.*?</ul>", f"<ul class=\"version-list\">\n{core_li_html}                    </ul>", html, flags=re.DOTALL)
+          html = re.sub(r"<ul class=\"nb-version-list\" id=\"version-list-nb\">.*?</ul>", f"<ul class=\"nb-version-list\" id=\"version-list-nb\">\n{nb_li_html}                    </ul>", html, flags=re.DOTALL)
+          html = re.sub(r"<ul class=\"ij-version-list\" id=\"version-list-intellij\">.*?</ul>", f"<ul class=\"ij-version-list\" id=\"version-list-intellij\">\n{ij_li_html}                    </ul>", html, flags=re.DOTALL)
           with open(index_path, "w") as f:
-              f.write(new_html)
+              f.write(html)
+
+          # Generate sitemap-apidocs.xml for latest stable & active snapshot across Core, NetBeans, and IntelliJ
+          index_versions = []
+          for candidate in ([stables[0]] if stables else []) + ([active_snapshot] if active_snapshot else []):
+              if candidate and candidate not in index_versions:
+                  index_versions.append(candidate)
+
+          skip_files = {
+              "search.html", "help-doc.html", "deprecated-list.html", "constant-values.html",
+              "serialized-form.html", "allclasses-index.html", "allpackages-index.html",
+              "index-all.html", "overview-tree.html", "package-tree.html", "package-use.html"
+          }
+          skip_dirs = {"class-use", "script-dir", "resources", "doc-files", "META-INF"}
+
+          urls = ["https://asi.anahata.uno/apidocs/index.html"]
+          for v in index_versions:
+              for mod in ("apidocs", "nb", "intellij"):
+                  mod_dir = os.path.join(apidocs_dir, v, mod)
+                  if not os.path.isdir(mod_dir):
+                      continue
+                  for root, dirs, files in os.walk(mod_dir):
+                      dirs[:] = sorted(d for d in dirs if d not in skip_dirs)
+                      for fname in sorted(files):
+                          if not fname.endswith(".html") or fname in skip_files:
+                              continue
+                          rel = os.path.relpath(os.path.join(root, fname), "_site").replace(os.sep, "/")
+                          urls.append(f"https://asi.anahata.uno/{rel}")
+
+          sitemap_lines = ["<?xml version=\"1.0\" encoding=\"UTF-8\"?>", "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"]
+          for u in urls:
+              sitemap_lines.append(f"  <url><loc>{escape(u)}</loc></url>")
+          sitemap_lines.append("</urlset>")
+          with open("_site/sitemap-apidocs.xml", "w") as f:
+              f.write("\n".join(sitemap_lines) + "\n")
+          print(f"[INFO] Generated _site/sitemap-apidocs.xml with {len(urls)} URLs across versions: {index_versions}")
           '
 
           # 6. Index Debian packages for static GitHub Pages APT Repository
@@ -527,6 +607,9 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: '_site'
+
+      - name: Await Artifact Indexing
+        run: sleep 10
 
       - name: Deploy to GitHub Pages
         id: deployment
@@ -666,35 +749,107 @@ jobs:
           path: all-binaries
           merge-multiple: true
 
-      - name: Purge Old Snapshot Release Assets
-        if: github.ref == 'refs/heads/main'
-        run: |
-          assets=$(gh release view latest-snapshot --json assets -q '.assets[].name' || true)
-          for asset in $assets; do
-            echo "Deleting stale snapshot asset: $asset"
-            gh release delete-asset latest-snapshot "$asset" -y || true
-          done
+      - name: Publish Official GitHub Release (Retry-Hardened)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
 
-      - name: Publish Official GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest-snapshot' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Latest Snapshot' }}
-          body: |
-            ${{ startsWith(github.ref, 'refs/tags/') && 'Official Stable GA Release' || '🚀 This is an automated rolling snapshot of the main branch. Use with caution!' }}
-          files: |
+          retry() {
+            local max_attempts=4
+            local delay=5
+            local attempt=1
+            while true; do
+              if "$@"; then
+                return 0
+              fi
+              if [ "$attempt" -ge "$max_attempts" ]; then
+                echo "[ERROR] Command failed after $attempt attempts: $*"
+                return 1
+              fi
+              echo "[WARN] Attempt $attempt failed ($*). Retrying in ${delay}s..."
+              sleep "$delay"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            done
+          }
+
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG_NAME="${{ github.ref_name }}"
+            REL_NAME="${{ github.ref_name }}"
+            REL_BODY="Official Stable GA Release"
+            IS_TAG="true"
+          else
+            TAG_NAME="latest-snapshot"
+            REL_NAME="Latest Snapshot"
+            REL_BODY="🚀 This is an automated rolling snapshot of the main branch. Use with caution!"
+            IS_TAG="false"
+          fi
+
+          # Probe release existence with retry, distinguishing missing (404) from transient network errors
+          release_exists="false"
+          attempt=1
+          delay=5
+          while true; do
+            set +e
+            view_out=$(gh release view "$TAG_NAME" --json id 2>&1)
+            rc=$?
+            set -e
+            if [ "$rc" -eq 0 ]; then
+              release_exists="true"
+              break
+            elif echo "$view_out" | grep -qi "release not found"; then
+              release_exists="false"
+              break
+            elif [ "$attempt" -ge 4 ]; then
+              echo "[ERROR] Failed querying release $TAG_NAME after $attempt attempts: $view_out"
+              exit 1
+            else
+              echo "[WARN] Transient error querying release $TAG_NAME (attempt $attempt): $view_out. Retrying in ${delay}s..."
+              sleep "$delay"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            fi
+          done
+
+          if [ "$release_exists" == "true" ]; then
+            if [ "$IS_TAG" == "true" ]; then
+              retry gh release edit "$TAG_NAME" --title "$REL_NAME" --notes "$REL_BODY" --draft=false --prerelease=false --latest=true
+            else
+              retry gh release edit "$TAG_NAME" --title "$REL_NAME" --notes "$REL_BODY" --draft=false --prerelease=true --latest=false
+            fi
+          else
+            if [ "$IS_TAG" == "true" ]; then
+              retry gh release create "$TAG_NAME" --target "${{ github.sha }}" --title "$REL_NAME" --notes "$REL_BODY" --latest
+            else
+              retry gh release create "$TAG_NAME" --target "${{ github.sha }}" --title "$REL_NAME" --notes "$REL_BODY" --prerelease
+            fi
+          fi
+
+          if [ "${{ github.ref }}" == "refs/heads/main" ]; then
+            assets=$(retry gh release view latest-snapshot --json assets -q '.assets[].name' || true)
+            for asset in $assets; do
+              echo "Deleting stale snapshot asset: $asset"
+              retry gh release delete-asset latest-snapshot "$asset" -y || true
+            done
+          fi
+
+          shopt -s globstar nullglob
+          files=(
             all-binaries/**/*.nbm
             all-binaries/**/*.zip
             all-binaries/**/*.tar.gz
             all-binaries/**/*.deb
             all-binaries/**/*.AppImage
-          draft: false
-          prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
-          make_latest: ${{ startsWith(github.ref, 'refs/tags/') }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          )
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "[ERROR] No release assets found under all-binaries/"
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            echo "[INFO] Uploading release asset: $f"
+            retry gh release upload "$TAG_NAME" "$f" --clobber
+          done
 
       - name: Trigger Downstream Snapshot Build for Main
         if: startsWith(github.ref, 'refs/tags/v')

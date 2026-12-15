@@ -7,8 +7,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import uno.anahata.asi.agi.message.BlobPart;
 import uno.anahata.asi.agi.message.RagMessage;
 import uno.anahata.asi.agi.provider.AbstractModel;
+import uno.anahata.asi.agi.provider.MediaProcessingMode;
+import uno.anahata.asi.agi.provider.MediaResolution;
 
 /**
  * A resource view that interprets content as binary media (images, audio, etc.).
@@ -21,6 +24,15 @@ public class MediaView extends AbstractResourceView {
 
     /** Cached binary data. */
     private transient byte[] cachedData;
+
+    /** Cached MIME type detected during last successful load. */
+    private String cachedMimeType;
+
+    /** Optional per-item media resolution override. If null, inherits from session RequestConfig. */
+    private MediaResolution mediaResolution;
+
+    /** Optional per-item video processing mode override. If null, inherits from session RequestConfig. */
+    private MediaProcessingMode mediaProcessingMode;
 
     /**
      * Authoritatively retrieves the binary data for this media view,
@@ -67,6 +79,7 @@ public class MediaView extends AbstractResourceView {
         log.debug("Reloading MediaView for: {}", handle.getUri());
         try (InputStream is = handle.openStream()) {
             this.cachedData = is.readAllBytes();
+            this.cachedMimeType = handle.getMimeType();
             if (cachedData.length > 10 * 1024 * 1024) {
                  log.warn("Media resource exceeds 10MB limit: {} ({} bytes)", handle.getUri(), cachedData.length);
             }
@@ -80,8 +93,15 @@ public class MediaView extends AbstractResourceView {
     @Override
     public void populateRag(RagMessage ragMessage) throws Exception {
         byte[] data = getData();
-        if (data != null && data.length > 0) {
-            ragMessage.addBlobPart(owner.getHandle().getMimeType(), data);
+        String mime = cachedMimeType != null ? cachedMimeType : owner.getHandle().getMimeType();
+        if (data != null && data.length > 0 && mime != null && !mime.isBlank() && !mime.equals("application/octet-stream")) {
+            BlobPart part = ragMessage.addBlobPart(mime, data);
+            if (mediaResolution != null) {
+                part.setMediaResolution(mediaResolution);
+            }
+            if (mediaProcessingMode != null) {
+                part.setMediaProcessingMode(mediaProcessingMode);
+            }
         }
     }
 

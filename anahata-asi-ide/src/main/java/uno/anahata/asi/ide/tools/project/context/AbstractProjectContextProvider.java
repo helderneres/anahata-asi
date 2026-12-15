@@ -9,13 +9,12 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import lombok.Getter;
-import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import uno.anahata.asi.agi.Agi;
 import uno.anahata.asi.agi.context.BasicContextProvider;
-import uno.anahata.asi.agi.context.ContextPosition;
 import uno.anahata.asi.agi.context.ContextProvider;
 import uno.anahata.asi.agi.resource.Resource;
+import uno.anahata.asi.agi.resource.ResourceRole;
 
 /**
  * Universal base class for project and module context providers across all IDE and desktop environments.
@@ -129,7 +128,7 @@ public abstract class AbstractProjectContextProvider extends BasicContextProvide
      * manager to reflect this provider's active state.
      * <p>
      * When providing, ensures {@code anahata.md} exists (creating a default stub if needed) and registers it
-     * at the {@link ContextPosition#SYSTEM_INSTRUCTIONS} context position; when not providing, unregisters it.
+     * with the {@link ResourceRole#SYSTEM_INSTRUCTION} role; when not providing, unregisters it.
      * </p>
      */
     protected void syncMdResource() {
@@ -151,14 +150,14 @@ public abstract class AbstractProjectContextProvider extends BasicContextProvide
                     );
                     if (!registered.isEmpty()) {
                         Resource resource = registered.get(0);
-                        resource.setContextPosition(ContextPosition.SYSTEM_INSTRUCTIONS);
-                        log.info("Registered anahata.md as SYSTEM_INSTRUCTIONS for: {}", projectPath);
+                        resource.setRole(ResourceRole.SYSTEM_INSTRUCTION);
+                        log.info("Registered anahata.md as SYSTEM_INSTRUCTION for: {}", projectPath);
                     }
                 } catch (Exception e) {
                     log.error("Failed to sync anahata.md for path: " + projectPath, e);
                 }
             } else {
-                existing.get().setContextPosition(ContextPosition.SYSTEM_INSTRUCTIONS);
+                existing.get().setRole(ResourceRole.SYSTEM_INSTRUCTION);
             }
         } else {
             existing.ifPresent(resource -> {

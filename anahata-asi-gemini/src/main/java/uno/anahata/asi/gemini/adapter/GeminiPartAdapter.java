@@ -8,7 +8,10 @@ import com.google.genai.types.FunctionResponse;
 import com.google.genai.types.FunctionResponsePart;
 import com.google.genai.types.Language;
 import com.google.genai.types.Outcome;
+import com.google.genai.types.MediaProcessing;
 import com.google.genai.types.Part;
+import com.google.genai.types.PartMediaResolution;
+import com.google.genai.types.PartMediaResolutionLevel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +26,8 @@ import uno.anahata.asi.agi.message.code.HostedCodeExecutionResultPart;
 import uno.anahata.asi.agi.message.ModelTextPart;
 import uno.anahata.asi.agi.message.TextPart;
 import uno.anahata.asi.agi.message.ThoughtSignature;
+import uno.anahata.asi.agi.provider.MediaProcessingMode;
+import uno.anahata.asi.agi.provider.MediaResolution;
 import uno.anahata.asi.agi.tool.spi.AbstractToolCall;
 import uno.anahata.asi.agi.tool.spi.AbstractToolResponse;
 import uno.anahata.asi.agi.tool.ToolResponseAttachment;
@@ -108,16 +113,19 @@ public class GeminiPartAdapter {
                 .data(modelBlob.getData())
                 .mimeType(modelBlob.getMimeType())
                 .build());
+            applyMediaResolution(partBuilder, modelBlob);
+            applyMediaProcessing(partBuilder, modelBlob);
             return partBuilder.build();
         }
         if (anahataPart instanceof BlobPart) {
             BlobPart blob = (BlobPart) anahataPart;
-            return Part.builder()
-                .inlineData(com.google.genai.types.Blob.builder()
-                    .data(blob.getData())
-                    .mimeType(blob.getMimeType())
-                    .build())
-                .build();
+            partBuilder.inlineData(com.google.genai.types.Blob.builder()
+                .data(blob.getData())
+                .mimeType(blob.getMimeType())
+                .build());
+            applyMediaResolution(partBuilder, blob);
+            applyMediaProcessing(partBuilder, blob);
+            return partBuilder.build();
         }
         if (anahataPart instanceof AbstractToolCall) {
             AbstractToolCall toolCall = (AbstractToolCall) anahataPart;
@@ -141,6 +149,72 @@ public class GeminiPartAdapter {
     }
 
     /**
+     * Maps an Anahata MediaResolution setting from a BlobPart onto a Google Part.Builder.
+     * <p>
+     * If the part has no explicit override, inherits the default from the session RequestConfig.
+     * If the resolved resolution is ULTRA_HIGH on a non-image resource (such as a PDF),
+     * safely clamps to HIGH per Google GenAI API specifications.
+     * </p>
+     *
+     * @param partBuilder The Google Part builder.
+     * @param blob The source BlobPart.
+     */
+    private static void applyMediaResolution(Part.Builder partBuilder, BlobPart blob) {
+        MediaResolution res = blob.getMediaResolution();
+        if ((res == null || res == MediaResolution.MEDIA_RESOLUTION_UNSPECIFIED)
+                && blob.getMessage() != null && blob.getMessage().getAgi() != null) {
+            res = blob.getMessage().getAgi().getRequestConfig().getMediaResolution();
+        }
+
+        if (res != null && res != MediaResolution.MEDIA_RESOLUTION_UNSPECIFIED) {
+            boolean isImage = blob.getMimeType() != null && blob.getMimeType().toLowerCase().startsWith("image/");
+            PartMediaResolutionLevel.Known level = switch (res) {
+                case LOW -> PartMediaResolutionLevel.Known.MEDIA_RESOLUTION_LOW;
+                case MEDIUM -> PartMediaResolutionLevel.Known.MEDIA_RESOLUTION_MEDIUM;
+                case HIGH -> PartMediaResolutionLevel.Known.MEDIA_RESOLUTION_HIGH;
+                case ULTRA_HIGH -> isImage
+                        ? PartMediaResolutionLevel.Known.MEDIA_RESOLUTION_ULTRA_HIGH
+                        : PartMediaResolutionLevel.Known.MEDIA_RESOLUTION_HIGH;
+                default -> null;
+            };
+            if (level != null) {
+                partBuilder.mediaResolution(PartMediaResolution.builder().level(level).build());
+            }
+        }
+    }
+
+    /**
+     * Maps an Anahata MediaProcessingMode setting from a video BlobPart onto a Google Part.Builder.
+     * <p>
+     * If the part has no explicit override, inherits the default from the session RequestConfig.
+     * Only applies to video MIME types per Google GenAI API specifications.
+     * </p>
+     *
+     * @param partBuilder The Google Part builder.
+     * @param blob The source BlobPart.
+     */
+    private static void applyMediaProcessing(Part.Builder partBuilder, BlobPart blob) {
+        if (blob.getMimeType() != null && blob.getMimeType().toLowerCase().startsWith("video/")) {
+            MediaProcessingMode mode = blob.getMediaProcessingMode();
+            if ((mode == null || mode == MediaProcessingMode.MEDIA_PROCESSING_MODE_UNSPECIFIED)
+                    && blob.getMessage() != null && blob.getMessage().getAgi() != null) {
+                mode = blob.getMessage().getAgi().getRequestConfig().getMediaProcessingMode();
+            }
+
+            if (mode != null && mode != MediaProcessingMode.MEDIA_PROCESSING_MODE_UNSPECIFIED) {
+                MediaProcessing.Known googleMode = switch (mode) {
+                    case STATIC -> MediaProcessing.Known.STATIC;
+                    case AGENTIC -> MediaProcessing.Known.AGENTIC;
+                    default -> null;
+                };
+                if (googleMode != null) {
+                    partBuilder.mediaProcessing(googleMode);
+                }
+            }
+        }
+    }
+
+    /**
      * Converts an AbstractToolResponse into the main Google FunctionResponse Part,
      * including attachments.
      * 
@@ -148,22 +222,39 @@ public class GeminiPartAdapter {
      * @return The corresponding Google FunctionResponse Part.
      */
     public static Part toGoogleFunctionResponsePart(AbstractToolResponse<?> anahataResponse) {
+        return toGoogleFunctionResponsePart(anahataResponse, true);
+    }
+
+    /**
+     * Converts an AbstractToolResponse into a Google FunctionResponse Part,
+     * with optional inclusion of binary attachments.
+     * 
+     * @param anahataResponse The rich response POJO.
+     * @param includeAttachments If true, converts and attaches binary attachments.
+     *                           If false, builds the function response without attachments
+     *                           (used for text-only token counting to avoid base64 inflation).
+     * @return The corresponding Google FunctionResponse Part.
+     */
+    public static Part toGoogleFunctionResponsePart(AbstractToolResponse<?> anahataResponse, boolean includeAttachments) {
         // FINAL GATE: We send the ENTIRE rich response object (status, result, errors, etc.) 
         // as the JSON response. This gives the model full visibility into the execution.
         Map<String, Object> responseMap = (Map<String, Object>) JacksonUtils.toJsonPrimitives(anahataResponse);
         
-        // 2. Convert attachments to FunctionResponsePart
         List<FunctionResponsePart> attachmentParts = new ArrayList<>();
-        for (ToolResponseAttachment attachment : anahataResponse.getAttachments()) {
-            attachmentParts.add(toGoogleAttachmentPart(attachment));
+        if (includeAttachments && anahataResponse.getAttachments() != null) {
+            for (ToolResponseAttachment attachment : anahataResponse.getAttachments()) {
+                attachmentParts.add(toGoogleAttachmentPart(attachment));
+            }
         }
 
-        
         // 3. Build the FunctionResponse
         FunctionResponse.Builder frb = FunctionResponse.builder()
             .name(anahataResponse.getCall().getToolName())
-            .response(responseMap)
-            .parts(attachmentParts);
+            .response(responseMap);
+
+        if (includeAttachments && !attachmentParts.isEmpty()) {
+            frb.parts(attachmentParts);
+        }
         
         if (anahataResponse.getCall().getId() != null) {
             frb.id(anahataResponse.getCall().getId());
