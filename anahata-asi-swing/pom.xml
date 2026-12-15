@@ -148,7 +148,8 @@
             <artifactId>opencv</artifactId>
             <version>4.9.0-0</version>
             <scope>compile</scope>
-                
+        </dependency>
+        
         <!-- Offline status-panel regression tests. -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
